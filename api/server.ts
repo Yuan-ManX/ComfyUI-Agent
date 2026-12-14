@@ -1,0 +1,79 @@
+import Fastify from "fastify"
+import { timingSafeEqual, createHash } from "node:crypto"
+import { ZodError } from "zod"
+import { config, type Config } from "./config.ts"
+import { Store } from "./data/store.ts"
+import { Comfy } from "./services/comfy.ts"
+import { Jobs } from "./services/jobs.ts"
+import { Problem } from "./errors.ts"
+import { sessions } from "./routes/sessions.ts"
+import { studio } from "./routes/studio.ts"
+
+export type Services = { cfg: Config; store: Store; comfy: Comfy; jobs: Jobs }
+const hash = (v: string) => createHash("sha256").update(v).digest()
+export function createServer(cfg = config(), logger = true) {
+  const app = Fastify({
+    logger: logger
+      ? {
+          level: "info",
+          serializers: { req: (r) => ({ method: r.method, path: r.routeOptions?.url }) },
+        }
+      : false,
+    bodyLimit: 2 * 1024 * 1024,
+  })
+  const store = new Store(cfg.db)
+  const comfy = new Comfy(cfg)
+  const jobs = new Jobs(store, comfy)
+  const services = { cfg, store, comfy, jobs }
+  const origins = new Set([
+    "http://localhost:4000",
+    "http://127.0.0.1:4000",
+    "http://localhost:7000",
+    "http://127.0.0.1:7000",
+  ])
+  if (cfg.origin) origins.add(cfg.origin)
+  const hosts = new Set(Array.from(origins, (o) => new URL(o).host))
+  app.addHook("onRequest", async (r, res) => {
+    res.header("cache-control", "no-store")
+    if (
+      !hosts.has(r.host) ||
+      (r.headers.origin && !origins.has(r.headers.origin)) ||
+      r.headers["sec-fetch-site"] === "cross-site"
+    )
+      throw new Problem(403, "请求来源未获授权")
+    if (r.url === "/api/health") return
+    if (cfg.token && !timingSafeEqual(hash("Bearer " + cfg.token), hash(r.headers.authorization || "")))
+      throw new Problem(401, "请输入工作区访问令牌")
+    if (r.method !== "GET" && r.headers["x-comfy-agent"] !== "1")
+      throw new Problem(403, "缺少工作区请求标识")
+  })
+  app.setErrorHandler((e, req, reply) => {
+    if (e instanceof ZodError)
+      return reply
+        .code(400)
+        .send({ error: "参数无效，请检查请求格式", fields: e.issues.slice(0, 6).map((i) => i.path) })
+    if (e instanceof Problem) return reply.code(e.statusCode).send({ error: e.message })
+    if (
+      e instanceof Error &&
+      "statusCode" in e &&
+      typeof e.statusCode === "number" &&
+      e.statusCode < 500
+    )
+      return reply.code(e.statusCode).send({ error: "不支持的请求格式或内容过大" })
+    req.log.error({ kind: e instanceof Error ? e.name : "unknown" }, "request failed")
+    return reply.code(500).send({ error: "服务异常", requestId: req.id })
+  })
+  app.get("/api/health", () => ({ ok: true, service: "ComfyUI-Agent" }))
+  sessions(app, services)
+  studio(app, services)
+  const timer = setInterval(() => {
+    void jobs.refresh().catch(() => app.log.warn("ComfyUI queue unavailable"))
+  }, 2500)
+  timer.unref()
+  app.addHook("onClose", async () => {
+    clearInterval(timer)
+    await jobs.drain()
+    store.close()
+  })
+  return { app, ...services }
+}
