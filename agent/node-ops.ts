@@ -1,4 +1,4 @@
-import { isLink, type Graph } from "../shared/types.ts"
+import { withoutNode, isLink, type Graph } from "../shared/types.ts"
 import { key, graph } from "../api/schema.ts"
 import { Problem } from "../api/errors.ts"
 
@@ -7,26 +7,21 @@ type Operation =
   | { kind: "remove"; id: string }
   | { kind: "set"; id: string; field: string; value: unknown }
 export function editNode(input: Graph, op: Operation) {
-  const copy = structuredClone(input)
   const id = key.parse(op.id)
   if (op.kind === "add") {
-    if (Object.hasOwn(copy, id)) throw new Problem(422, "节点编号已存在")
-    return graph.parse({ ...copy, [id]: { class_type: op.type, inputs: op.inputs } })
+    if (Object.hasOwn(input, id)) throw new Problem(422, "节点编号已存在")
+    return graph.parse({ ...input, [id]: { class_type: op.type, inputs: op.inputs } })
   }
-  if (!Object.hasOwn(copy, id)) throw new Problem(422, "节点不存在")
+  if (!Object.hasOwn(input, id)) throw new Problem(422, "节点不存在")
   if (op.kind === "remove") {
-    if (Object.keys(copy).length === 1) throw new Problem(422, "至少保留一个节点")
-    delete copy[id]
-    for (const n of Object.values(copy))
-      for (const [k, v] of Object.entries(n.inputs)) {
-        if (isLink(v) && v[0] === id) n.inputs[k] = null
-      }
-  } else {
-    const v = op.value
-    if (isLink(v) && (v[0] === id || v[1] < 0 || !Object.hasOwn(copy, v[0])))
-      throw new Problem(422, "请检查来源节点与输出序号")
-    copy[id].inputs[key.parse(op.field)] = v
+    if (Object.keys(input).length === 1) throw new Problem(422, "至少保留一个节点")
+    return graph.parse(withoutNode(input, id))
   }
+  const v = op.value
+  if (isLink(v) && (v[0] === id || v[1] < 0 || !Object.hasOwn(input, v[0])))
+    throw new Problem(422, "请检查来源节点与输出序号")
+  const copy = structuredClone(input)
+  copy[id].inputs[key.parse(op.field)] = v
   return graph.parse(copy)
 }
 export function command(g: Graph, text: string) {
