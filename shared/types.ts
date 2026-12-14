@@ -1,0 +1,53 @@
+export type Graph = Record<
+  string,
+  {
+    class_type: string
+    inputs: Record<string, unknown>
+    _meta?: { title?: string }
+  }
+>
+export type Options = {
+  mode: "agent" | "inspect"
+  width?: number
+  height?: number
+  checkpoint?: string
+  steps?: number
+  cfg?: number
+  seed?: number
+  negative?: string
+  image?: string
+}
+export type Turn = { initialGraph?: Graph; text: string; options: Options; revision: number }
+export type Line = { role: "user" | "assistant"; text: string; tools: string[]; created: number }
+export type Summary = { id: string; title: string; revision: number; updated: number }
+export type Session = Summary & { graph: Graph; messages: Line[] }
+export type Version = { revision: number; created: number; label: string }
+export type Asset = { nodeId?: string; filename: string; subfolder: string; type: "output" | "temp" }
+export type Job = {
+  id: string
+  session: string
+  title: string
+  revision: number
+  created: number
+  status: "pending" | "running" | "success" | "error" | "cancelled"
+  error: string
+  assets: Asset[]
+}
+export type Status = {
+  online: boolean
+  model: string | null
+  comfy: string
+  comfyUI?: string
+  device: string
+}
+export type Event =
+  { type: "delta" | "tool" | "error"; value: string } | { type: "done"; session: Session }
+export const activeJob = (j: Job) => j.status === "pending" || j.status === "running"
+export function isLink(input: unknown): input is [string, number] {
+  return (
+    Array.isArray(input) &&
+    input.length === 2 &&
+    typeof input[0] === "string" &&
+    Number.isInteger(input[1])
+  )
+}
