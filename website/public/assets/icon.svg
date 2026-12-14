@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 128 128">
+  <title>ComfyUI-Agent</title>
+  <rect width="128" height="128" rx="29" fill="#081c38"/>
+  <g transform="translate(9 7) scale(.87)">
+    <path fill="#239eff" d="M68 10A56 56 0 0 0 16 100L26 82A37 37 0 0 1 57 29Z M42 119Q76 132 105 102H52Z"/>
+    <path fill="#f5fbff" fill-rule="evenodd" d="M8 124 80 4H96L115 94H94L91 82H55L31 124Z M65 65H88L82 34Z"/>
+    <path fill="#54cfff" d="M65 65H114L128 73 116 82H55Z"/>
+  </g>
+</svg>

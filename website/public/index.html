@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#090b0f" />
+    <title>ComfyUI-Agent · Edit ComfyUI workflows in chat</title>
+    <meta
+      name="description"
+      content="Build and edit a ComfyUI workflow side by side with your conversation. Review each version and run it on your own server."
+    />
+    <meta property="og:image" content="./assets/orbit.webp" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon.png?v=azure2" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="./assets/icon.svg?v=azure2" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=azure2" />
+    <link rel="preload" href="./assets/orbit.webp" as="image" fetchpriority="high" />
+    <link rel="stylesheet" href="./styles/site.css" />
+    <link rel="stylesheet" href="./styles/studio.css" />
+    <script type="module" src="./scripts/main.js"></script>
+  </head>
+  <body>
+    <header id="header">
+      <div class="wrap bar">
+        <a class="brand" href="#overview"
+          ><img src="./assets/logo.svg?v=azure2" width="38" height="38" alt="" />ComfyUI-Agent</a
+        >
+        <nav id="navigation">
+          <a href="#features" data-t="workflow">Workflow</a
+          ><a href="#gallery" data-t="gallery">Gallery</a><a href="#faq" data-t="faq">FAQ</a>
+        </nav>
+        <div class="actions">
+          <label class="language"
+            ><svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9.5" />
+              <ellipse cx="12" cy="12" rx="4" ry="9.5" />
+              <path d="M3 12H21" /></svg
+            ><span>EN</span
+            ><select id="locale" aria-label="Language">
+              <option value="en">English</option>
+              <option value="zh-CN">简体中文</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="es">Español</option>
+            </select></label
+          >
+          <a class="btn launch" href="https://github.com/Yuan-ManX/ComfyUI-Agent#quick-start" target="_blank" rel="noopener"
+            ><span data-t="start">Get started</span><svg><use href="./assets/icons.svg#out" /></svg
+          ></a>
+          <button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation">
+            <svg><use href="./assets/icons.svg#menu" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section id="overview" class="hero">
+        <div class="backdrop" aria-hidden="true">
+          <img class="active" src="./assets/orbit.webp" fetchpriority="high" alt="" />
+          <img src="./assets/dusk.webp" fetchpriority="low" alt="" />
+          <img src="./assets/tide.webp" fetchpriority="low" alt="" />
+        </div>
+        <div class="wrap stage">
+          <div class="hero-copy">
+            <h1>
+              <span data-t="first">Edit ComfyUI</span><br /><span data-t="second"
+                >workflows in chat.</span
+              >
+            </h1>
+            <p data-t="intro">
+              Describe a shot. Adjust the nodes on the same canvas, then run the workflow on your own
+              server.
+            </p>
+            <div class="ctas">
+              <a
+                id="create"
+                class="btn primary"
+                href="#features"
+                ><span data-t="explore">Explore workflows</span
+                ><svg><use href="./assets/icons.svg#arrow" /></svg
+              ></a>
+              <a
+                class="btn secondary"
+                href="https://github.com/Yuan-ManX/ComfyUI-Agent"
+                target="_blank"
+                rel="noopener"
+                ><svg><use href="./assets/icons.svg#github" /></svg>GitHub</a
+              >
+            </div>
+          </div>
+          <div class="showcase">
+            <button id="caption">
+              <span></span><svg><use href="./assets/icons.svg#out" /></svg>
+            </button>
+            <div class="meter"><i></i><i></i><i></i></div>
+            <button id="toggle"></button>
+          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="features">
+        <div class="section-head">
+          <h2 data-t="graph">Inside the workflow</h2>
+          <div class="presets"></div>
+        </div>
+        <div class="player">
+          <div class="player-head">
+            <span id="graph-title"></span><span class="meta" data-t="nodes"></span>
+            <div class="tools">
+              <button id="minus">−</button><button id="fit">100%</button><button id="plus">+</button>
+            </div>
+          </div>
+          <div class="viewport"><canvas id="graph"></canvas></div>
+          <div class="settings">
+            <label
+              ><span data-t="steps"></span
+              ><input type="range" id="sampling" min="10" max="50" step="10" value="30" /><output
+                for="sampling"
+                >30</output
+              ></label
+            >
+            <button id="export">
+              <svg><use href="./assets/icons.svg#download" /></svg><span data-t="download"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="gallery">
+        <div class="section-head">
+          <h2 data-t="gallery"></h2>
+          <div class="filters"></div>
+        </div>
+        <div class="grid"></div>
+        <button id="more" class="btn secondary"></button>
+      </section>
+      <section class="wrap block" id="faq">
+        <h2 data-t="faq"></h2>
+        <div class="answers"></div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a class="brand" href="#overview"
+          ><img src="./assets/logo.svg?v=azure2" alt="" width="30" />ComfyUI-Agent</a
+        ><span>© 2026 ComfyUI-Agent</span
+        ><div class="project-links">
+<a href="https://github.com/Yuan-ManX/ComfyUI-Agent" target="_blank" rel="noopener">GitHub</a>
+<a href="https://github.com/Yuan-ManX/ComfyUI-Agent/issues" target="_blank" rel="noopener">Issues</a>
+<a href="https://github.com/Yuan-ManX/ComfyUI-Agent/releases" target="_blank" rel="noopener">Releases</a>
+<a href="https://github.com/Yuan-ManX/ComfyUI-Agent/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+</div>
+      </div>
+    </footer>
+    <dialog id="artwork" aria-labelledby="art-title">
+      <div class="detail">
+        <button class="close" autofocus>
+          <svg><use href="./assets/icons.svg#close" /></svg>
+        </button>
+        <div id="preview"></div>
+        <div class="detail-text">
+          <span id="art-type"></span>
+          <h2 id="art-title"></h2>
+          <div class="prompt-row">
+            <h3 data-t="prompt"></h3>
+            <button data-copy="prompt">
+              <svg><use href="./assets/icons.svg#copy" /></svg><span data-t="copy"></span>
+            </button>
+          </div>
+          <p id="prompt" lang="en"></p>
+          <div class="tuning">
+            <label
+              ><span data-t="ratio"></span
+              ><select id="ratio">
+                <option>16:9</option>
+                <option>3:2</option>
+                <option>4:3</option>
+                <option>1:1</option>
+                <option>3:4</option>
+                <option>9:16</option>
+              </select></label
+            >
+            <label
+              ><span data-t="steps"></span
+              ><select id="steps">
+                <option>20</option>
+                <option>30</option>
+                <option>40</option>
+                <option>50</option>
+              </select></label
+            >
+          </div>
+          <div class="parameters"></div>
+          <button class="btn primary" id="download">
+            <svg><use href="./assets/icons.svg#download" /></svg><span data-t="download"></span>
+          </button>
+          <a hidden class="btn secondary" id="remix" target="_blank" rel="noopener">
+            <span data-t="local"></span><svg><use href="./assets/icons.svg#out" /></svg></a>
+          <p id="import-hint" data-t="hint"></p>
+          <small role="status"></small>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>
