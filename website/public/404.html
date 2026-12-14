@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>404 · ComfyUI-Agent</title>
+    <style>
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        min-height: 100svh;
+        background:
+          radial-gradient(#233042 1px, transparent 1px) 0 0/21px 21px,
+          #090b10;
+        color: #f7faff;
+        text-align: center;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      main {
+        padding: 22px;
+        background: #090b10;
+        box-shadow: 0 0 60px 45px #090b10;
+      }
+      h1 {
+        font-size: clamp(78px, 12vw, 150px);
+        margin: 0;
+        letter-spacing: -0.06em;
+        color: #acd9ff;
+      }
+      a {
+        display: inline-block;
+        border-radius: 12px;
+        background: #087fe2;
+        padding: 13px 24px;
+        color: white;
+        text-decoration: none;
+        margin-top: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <strong>ComfyUI-Agent</strong>
+      <h1>404</h1>
+      <p>Page not found</p>
+      <a href="/ComfyUI-Agent/">Back to home</a>
+    </main>
+    <script>
+      const labels = {
+        "zh-CN": ["页面不存在", "返回首页"],
+        ja: ["ページが見つかりません", "ホームへ"],
+        ko: ["페이지를 찾을 수 없습니다", "홈으로"],
+        es: ["Página no encontrada", "Volver al inicio"],
+      }
+      try {
+        const lang = localStorage.getItem("site-lang")
+        if (Object.hasOwn(labels, lang)) {
+          document.documentElement.lang = lang
+          document.querySelector("p").textContent = labels[lang][0]
+          document.querySelector("a").textContent = labels[lang][1]
+        }
+      } catch {}
+    </script>
+  </body>
+</html>

@@ -4,7 +4,7 @@ import { locales } from "./locales.js"
 const $ = (s) => document.querySelector(s)
 const all = (s) => [...document.querySelectorAll(s)]
 const icon = (name) => '<svg aria-hidden="true"><use href="./assets/icons.svg#' + name + '"/></svg>'
-const local = ["localhost","127.0.0.1","[::1]"].includes(location.hostname)
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
 const locale = $("#locale")
 let saved = new URL(location.href).searchParams.get("lang")
 try {
@@ -81,11 +81,11 @@ window.addEventListener("resize", onScroll)
 const hero = $(".hero")
 const images = all(".backdrop img")
 
-if(local){
-  $(".launch").href="http://localhost:4000/"
-  $(".launch span").textContent=t.open
-  $("#remix").hidden=false
-  $("#import-hint").hidden=true
+if (local) {
+  $(".launch").href = "http://localhost:4000/"
+  $(".launch span").textContent = t.open
+  $("#remix").hidden = false
+  $("#import-hint").hidden = true
 }
 let slide = 0,
   timer
@@ -167,10 +167,10 @@ function updateControls() {
   const data = tunedDraft()
   const { width, height } = data[4].inputs
   const { steps, seed, cfg } = data[5].inputs
-  if(local){
-  const url = new URL($(".launch").href)
-  url.hash = new URLSearchParams({ idea: activeWork.id, ratio, steps: String(steps) }).toString()
-  $("#remix").href = url.href
+  if (local) {
+    const url = new URL($(".launch").href)
+    url.hash = new URLSearchParams({ idea: activeWork.id, ratio, steps: String(steps) }).toString()
+    $("#remix").href = url.href
   }
   $(".parameters").replaceChildren(
     ...[width + " × " + height, "CFG " + cfg, "Seed " + seed].map((text) => {
@@ -264,4 +264,4 @@ $("[data-copy]").onclick = async () => {
 playback()
 onScroll()
 const showWorkflow = mountGraph(works.slice(0, 3), download)
-$("#create").onclick=()=>showWorkflow(works[slide])
+$("#create").onclick = () => showWorkflow(works[slide])

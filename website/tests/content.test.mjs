@@ -44,6 +44,7 @@ test("site content has no private credentials or runtime API dependencies", asyn
     "index.html",
     "scripts/works.js",
     "scripts/main.js",
+    "scripts/locales.js",
     "scripts/motion.js",
     "styles/studio.css",
     "styles/site.css",
@@ -62,8 +63,20 @@ test("all locales cover navigation, artwork, controls and FAQ", () => {
     for (const key of keys) assert(t[key], key)
     assert.equal(t.titles.length, works.length)
     assert.equal(t.controls.length, 8)
-    assert.equal(t.questions.length, 5)
+    assert.equal(t.questions.length, 6)
     assert.equal(t.categories.length, 5)
   }
   assert(!/#start|GPL-3.0|开源创作智能体/.test(html))
+})
+
+test("public entry points and the generated graph module work below a project path", async () => {
+  assert(!/localhost|127\.0\.0\.1/.test(html))
+  assert(html.includes('href="https://github.com/Yuan-ManX/ComfyUI-Agent#quick-start"'))
+  const base = "https://yuan-manx.github.io/ComfyUI-Agent/"
+  for (const [, file] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+    if (!file.startsWith("https:")) assert(new URL(file, base).href.startsWith(base), file)
+  }
+  for (const filename of ["scripts/litegraph.js", "404.html"]) {
+    assert((await stat(new URL(filename, source))).size > 500)
+  }
 })

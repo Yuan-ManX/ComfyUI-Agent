@@ -363,4 +363,8 @@ body:has(dialog[open]) {
   }
 }
 
-#import-hint{color:var(--muted);line-height:1.55;font-size:13px}
+#import-hint {
+  color: var(--muted);
+  line-height: 1.55;
+  font-size: 13px;
+}

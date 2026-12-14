@@ -14,7 +14,8 @@
     "test:browser": "node tests/browser.mjs",
     "prepare": "node prepare.mjs",
     "prestart": "node prepare.mjs",
-    "predev": "node prepare.mjs"
+    "predev": "node prepare.mjs",
+    "test:pages": "node tests/browser.mjs --pages"
   },
   "devDependencies": {
     "playwright-core": "1.66.0"

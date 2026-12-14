@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core"
 import assert from "node:assert/strict"
 import { mkdtemp, readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { works } from "../public/scripts/works.js"
@@ -33,15 +34,43 @@ try {
       "horizontal overflow",
     )
   const hit = (selector) => page.locator(selector).first().click()
-  await page.goto("http://127.0.0.1:5000/", { waitUntil: "networkidle" })
+  const pages = process.argv.includes("--pages")
+  const base = pages ? "https://yuan-manx.github.io/ComfyUI-Agent/" : "http://127.0.0.1:5000/"
+  if (pages) {
+    // Only the static publication directory exists in this simulated Pages origin.
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url())
+      if (!url.href.startsWith(base)) {
+        errors.push("Unexpected network request " + url.href)
+        return route.abort()
+      }
+      const file = url.pathname.slice(new URL(base).pathname.length) || "index.html"
+      const path = new URL("../public/" + file, import.meta.url)
+      try {
+        await route.fulfill({ path: fileURLToPath(path) })
+      } catch {
+        await route.fulfill({ status: 404, body: "Not found" })
+      }
+    })
+  }
+  await page.goto(base, { waitUntil: "networkidle" })
+  assert.equal(
+    await page.locator(".launch").getAttribute("href"),
+    pages ? "https://github.com/Yuan-ManX/ComfyUI-Agent#quick-start" : "http://localhost:4000/",
+  )
+  if (pages) assert.equal(await page.locator('a[href*="localhost"],a[href*="127.0.0.1"]').count(), 0)
   const icons = await page
     .locator('link[rel="icon"],link[rel="apple-touch-icon"]')
     .evaluateAll((links) => links.map((link) => link.href))
   assert.equal(icons.length, 3)
   for (const url of icons) {
-    const response = await page.request.get(url)
-    assert(response.ok(), url)
-    assert(response.headers()["content-type"].startsWith("image/"))
+    assert(
+      await page.evaluate(async (src) => {
+        const response = await fetch(src)
+        return response.ok && response.headers.get("content-type")?.startsWith("image/")
+      }, url),
+      url,
+    )
   }
   assert(
     await page
@@ -60,12 +89,19 @@ try {
   await fit()
   assert.deepEqual(errors, [])
   await page.waitForSelector('.hero[data-slide="1"]', { timeout: 8500 })
-  assert.match(await page.locator("#create").getAttribute("href"), /idea=dusk/)
+  assert.equal(await page.locator("#create").getAttribute("href"), "#features")
   await hit("#toggle")
+  await hit("#create")
+  await page.waitForSelector('.presets button:nth-child(2)[aria-pressed="true"]')
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
   await hit("#caption")
   await page.selectOption("#ratio", "3:4")
   await page.selectOption("#steps", "40")
-  assert.match(await page.locator("#remix").getAttribute("href"), /idea=dusk&ratio=3%3A4&steps=40/)
+  if (pages) {
+    assert.equal(await page.locator("#remix").getAttribute("href"), null)
+    assert(await page.locator("#import-hint").isVisible())
+  } else
+    assert.match(await page.locator("#remix").getAttribute("href"), /idea=dusk&ratio=3%3A4&steps=40/)
   async function getGraph(sel) {
     const evt = page.waitForEvent("download")
     await hit(sel)
@@ -107,10 +143,17 @@ try {
     await view(1440, 900)
     if (lang === "zh-CN") await shot("zh")
     await fit()
-    assert.equal(await page.locator("details").count(), 5)
+    assert.equal(await page.locator("details").count(), 6)
   }
   assert.deepEqual(errors, [])
-  console.log("Website passed")
+  if (pages) {
+    await page.goto(base + "404.html")
+    assert.equal(await page.locator("a").evaluate((a) => a.href), base)
+    await hit("a")
+    await page.waitForSelector(".presets button")
+    assert.deepEqual(errors, [])
+  }
+  console.log("Website passed", base)
 } finally {
   await browser.close()
 }

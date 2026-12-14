@@ -49,7 +49,10 @@ export const locales = {
       "Summer Train",
     ],
     questions: [
-      ["How do I try this on my computer?", "Follow the installation steps on GitHub to start the studio. You can edit graphs offline. Connect a ComfyUI server to render images."],
+      [
+        "How do I try this on my computer?",
+        "Follow the installation steps on GitHub to start the studio. You can edit graphs offline. Connect a ComfyUI server to render images.",
+      ],
       [
         "What happens when I edit a node by hand?",
         "Chat and canvas share one version history. Save your edit and the next instruction starts from that graph. For example, set the seed yourself, then ask for a wider shot.",
@@ -112,7 +115,10 @@ export const locales = {
       "盛夏列车",
     ],
     questions: [
-      ["如何在自己的电脑上使用？", "按 GitHub 仓库的安装说明启动工作台。离线即可编辑工作流，生成图片时再连接 ComfyUI。"],
+      [
+        "如何在自己的电脑上使用？",
+        "按 GitHub 仓库的安装说明启动工作台。离线即可编辑工作流，生成图片时再连接 ComfyUI。",
+      ],
       [
         "手动调过节点，下一轮对话会保留吗？",
         "对话和画布共用一份版本记录。保存节点后，下一轮直接从这个版本继续。比如先锁定种子，再让 Agent 只改画幅。",
@@ -175,7 +181,10 @@ export const locales = {
       "夏の列車",
     ],
     questions: [
-      ["自分のパソコンで使うには？", "GitHub の手順に従ってスタジオを起動します。編集はオフラインでも可能です。画像を生成するときは ComfyUI に接続してください。"],
+      [
+        "自分のパソコンで使うには？",
+        "GitHub の手順に従ってスタジオを起動します。編集はオフラインでも可能です。画像を生成するときは ComfyUI に接続してください。",
+      ],
       [
         "手動で変更したノードは次の会話に反映されますか？",
         "チャットとキャンバスは履歴を共有します。変更を保存すると、次の指示はその版から始まります。シードを固定して、画角だけを変えることもできます。",
@@ -239,7 +248,10 @@ export const locales = {
       "여름 열차",
     ],
     questions: [
-      ["내 컴퓨터에서 어떻게 시작하나요?", "GitHub 설치 안내에 따라 스튜디오를 실행하세요. 오프라인으로 편집할 수 있으며, 이미지 생성 시에는 ComfyUI에 연결하세요."],
+      [
+        "내 컴퓨터에서 어떻게 시작하나요?",
+        "GitHub 설치 안내에 따라 스튜디오를 실행하세요. 오프라인으로 편집할 수 있으며, 이미지 생성 시에는 ComfyUI에 연결하세요.",
+      ],
       [
         "직접 바꾼 노드가 다음 대화에도 반영되나요?",
         "대화와 캔버스가 같은 버전 기록을 사용합니다. 시드를 직접 고정해 저장한 뒤 화면 비율만 바꿔 달라고 요청할 수 있습니다.",
@@ -312,7 +324,10 @@ export const locales = {
       "Tren de verano",
     ],
     questions: [
-      ["¿Cómo lo uso en mi equipo?", "Sigue los pasos de instalación en GitHub para iniciar el estudio. Puedes editar sin conexión. Conecta un servidor de ComfyUI para generar imágenes."],
+      [
+        "¿Cómo lo uso en mi equipo?",
+        "Sigue los pasos de instalación en GitHub para iniciar el estudio. Puedes editar sin conexión. Conecta un servidor de ComfyUI para generar imágenes.",
+      ],
       [
         "¿Qué pasa si cambio un nodo a mano?",
         "El chat y el lienzo comparten el historial. Guarda el cambio y la siguiente petición partirá de esa versión. Puedes fijar la semilla y pedir otro encuadre.",
