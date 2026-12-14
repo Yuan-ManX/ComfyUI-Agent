@@ -22,7 +22,8 @@ test("every work exports an independent seven-node API graph with complete conne
   for (const w of works) {
     const g = draft(w)
     assert.equal(Object.keys(g).length, 7)
-    assert(w.prompt && w.positive)
+    assert(w.positive)
+    assert(Number.isInteger(w.category) && w.category > 0 && w.category < locales.en.categories.length)
     assert.equal(g[2].inputs.text, w.positive)
     assert.equal(g[5].inputs.seed, w.seed)
     assert.equal(g[7].class_type, "SaveImage")

@@ -1,0 +1,535 @@
+import { useEffect, useMemo, useState, useRef } from "react"
+import {
+  ReactFlow,
+  applyNodeChanges,
+  type ReactFlowInstance,
+  Background,
+  Controls,
+  MiniMap,
+  BaseEdge,
+  type EdgeProps,
+  type Edge,
+  type Node,
+} from "@xyflow/react"
+import "@xyflow/react/dist/style.css"
+import {
+  Undo2,
+  Redo2,
+  Plus,
+  SlidersHorizontal,
+  Code2,
+  Download,
+  History,
+  Play,
+  Save,
+  ScanSearch,
+  Workflow,
+  X,
+} from "lucide-react"
+import { type Graph, type Session, type Version } from "../../shared/types"
+import { api, download, errorText } from "./api"
+import { NodeEditor, type Definition } from "./node-editor"
+import { layout } from "./layout"
+import { nodeTypes, type Preview } from "./graph-node"
+const edgeTypes = {
+  bridge: ({ sourceX: x, sourceY: y, targetX: u, targetY: v, style }: EdgeProps) => (
+    <BaseEdge
+      style={style}
+      path={`M${x} ${y} C${x + 70} ${y} ${x + 5} -22 ${x + 90} -22 H${u - 90} C${u - 10} -22 ${u - 70} ${v} ${u} ${v}`}
+    />
+  ),
+}
+export default function Canvas({
+  chat,
+  ask,
+  preview,
+  onDirty,
+  importGraph,
+  locked,
+  save,
+  notify,
+  run,
+  online,
+}: {
+  chat: Session
+  ask: (prompt: string) => void
+  preview?: Preview
+  onDirty: (v: boolean) => void
+  importGraph: () => void
+  locked: boolean
+  save: (g: Graph, label: string) => Promise<void>
+  notify: (s: string) => void
+  run: () => void
+  online: boolean
+}) {
+  const positionKey = "layout:" + chat.id
+  const [layoutState, updateLayout] = useState<Node[]>(() => {
+    try {
+      const positions = JSON.parse(sessionStorage.getItem(positionKey) || "{}")
+      return layout(chat.graph).nodes.map((n) => {
+        const pos = positions[n.id]
+        return Number.isFinite(pos?.x) && Number.isFinite(pos?.y) ? { ...n, position: pos } : n
+      })
+    } catch {
+      return []
+    }
+  })
+  function remember(removed = false) {
+    try {
+      if (removed) sessionStorage.removeItem(positionKey)
+      else
+        sessionStorage.setItem(
+          positionKey,
+          JSON.stringify(
+            Object.fromEntries((viewport.current?.getNodes() || []).map((n) => [n.id, n.position])),
+          ),
+        )
+    } catch {
+      notify("当前标签页无法保存节点布局")
+    }
+  }
+  const viewport = useRef<ReactFlowInstance | null>(null)
+  const [ready, mount] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => mount(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  const [graph, setGraph] = useState(chat.graph)
+  const [editing, inspect] = useState(false)
+  const [adding, add] = useState(false)
+  const [defs, setDefs] = useState(new Map<string, Definition>())
+  const undo = useRef<Graph[]>([]),
+    redo = useRef<Graph[]>([])
+  function change(g: Graph) {
+    undo.current = [...undo.current.slice(-39), graph]
+    redo.current = []
+    if (
+      Object.keys(g).length !== Object.keys(graph).length ||
+      Object.keys(g).some((id) => !Object.hasOwn(graph, id))
+    ) {
+      updateLayout(layout(g).nodes)
+    }
+    setGraph(g)
+    setIssues("")
+  }
+  function travel(back: boolean) {
+    const next = (back ? undo : redo).current.pop()
+    if (!next) return
+    ;(back ? redo : undo).current.push(graph)
+    if (Object.keys(next).length !== Object.keys(graph).length) updateLayout(layout(next).nodes)
+    setGraph(next)
+    setIssues("")
+    if (!Object.hasOwn(next, selected)) select(Object.keys(next)[0])
+  }
+  const [raw, setRaw] = useState("")
+  const [selected, select] = useState(
+    Object.keys(graph).find((id) => graph[id].class_type === "CheckpointLoaderSimple") ||
+      Object.keys(graph)[0],
+  )
+  const [versions, setVersions] = useState<Version[]>([])
+  const [models, setModels] = useState<string[]>([])
+  const [tab, set] = useState("画布")
+  const [issues, setIssues] = useState("")
+  const [label, setLabel] = useState("编辑工作流")
+  const [saving, busy] = useState(false)
+  const json = (g: Graph) => JSON.stringify(g, null, 2)
+  const draft = tab === "JSON" ? raw : json(graph)
+  const dirty = draft !== json(chat.graph)
+  useEffect(() => onDirty(dirty || saving), [dirty, saving, onDirty])
+  const flow = useMemo(
+    () => layout(graph, dirty ? undefined : preview, defs),
+    [graph, preview?.job, preview?.cover, dirty, defs],
+  )
+  // The canvas and inspector share in-flight requests for this workflow.
+  const loadDefinition = useMemo(() => {
+    const cache = new Map<string, Promise<Definition>>()
+    return (type: string) => {
+      const existing = cache.get(type)
+      if (existing) return existing
+      const request = api<Definition>("/nodes?name=" + encodeURIComponent(type)).catch((error) => {
+        cache.delete(type)
+        throw error
+      })
+      cache.set(type, request)
+      return request
+    }
+  }, [online])
+  const types = new Set<string>()
+  for (const node of Object.values(graph)) {
+    types.add(node.class_type)
+    if (types.size === 50) break
+  }
+  if (editing && graph[selected]) types.add(graph[selected].class_type)
+  useEffect(() => {
+    if (!online) {
+      setDefs(new Map())
+      return
+    }
+    let live = true
+    const next = new Map<string, Definition>()
+    Promise.all(
+      [...types].map(async (type) => {
+        const def = await loadDefinition(type).catch(() => undefined)
+        if (def) next.set(type, def)
+      }),
+    ).then(() => {
+      if (live) setDefs(next)
+    })
+    return () => {
+      live = false
+    }
+  }, [online, JSON.stringify([...types]), loadDefinition])
+  useEffect(() => {
+    const el = document.querySelector(".canvas-pane .flow")
+    if (!el) return
+    let timer = 0
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => void viewport.current?.fitView({ padding: 0.12 }), 90)
+    })
+    observer.observe(el)
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+    }
+  }, [tab])
+
+  const nodes = useMemo(() => {
+    const previous = new Map(layoutState.map((n) => [n.id, n]))
+    return flow.nodes.map((n) => {
+      const state = previous.get(n.id)
+      return {
+        ...n,
+        position: state?.position ?? n.position,
+        measured: state?.measured,
+        selected: n.id === selected,
+      }
+    })
+  }, [flow, layoutState, selected])
+  useEffect(() => {
+    if (chat.revision)
+      api<Version[]>("/sessions/" + chat.id + "/versions")
+        .then(setVersions)
+        .catch((e) => notify(errorText(e)))
+    if (online)
+      api<string[]>("/models")
+        .then(setModels)
+        .catch((e) => notify(errorText(e)))
+  }, [chat.id, chat.revision, online])
+  function changeTab(name: string) {
+    try {
+      if (tab === name) return
+      if (tab === "JSON") {
+        const g = JSON.parse(raw) as Graph
+        if (
+          !g ||
+          !Object.keys(g).length ||
+          Object.keys(g).length > 500 ||
+          typeof g !== "object" ||
+          Array.isArray(g) ||
+          !Object.values(g).every(
+            (n) =>
+              n &&
+              typeof n.class_type === "string" &&
+              n.inputs &&
+              typeof n.inputs === "object" &&
+              !Array.isArray(n.inputs) &&
+              (n._meta?.title === undefined || typeof n._meta.title === "string"),
+          )
+        )
+          throw Error()
+        if (json(g) !== json(graph)) change(g)
+        if (!Object.hasOwn(g, selected)) select(Object.keys(g)[0])
+      } else if (name === "JSON") setRaw(json(graph))
+      set(name)
+    } catch {
+      setIssues("请检查 JSON 结构，节点需要 class_type 与 inputs")
+    }
+  }
+  async function validate() {
+    try {
+      const result = await api<{ issues: string[]; online: boolean }>(
+        "/validate",
+        "POST",
+        JSON.parse(draft),
+      )
+      setIssues(
+        (result.online ? "在线校验" : "本地结构校验") + " · " + (result.issues.join(" / ") || "通过"),
+      )
+    } catch (e) {
+      setIssues(errorText(e))
+    }
+  }
+  async function persist() {
+    busy(true)
+    try {
+      await save(JSON.parse(draft), label)
+      onDirty(false)
+    } catch (e) {
+      setIssues(errorText(e))
+    } finally {
+      busy(false)
+    }
+  }
+  return (
+    <section className="canvas-pane" aria-label="工作流编辑器" inert={locked || saving}>
+      <div className="canvas-bar">
+        {[
+          ["画布", Workflow],
+          ["JSON", Code2],
+          ["版本", History],
+        ].map(([name, Icon]) => (
+          <button
+            key={String(name)}
+            className={tab === name ? "selected" : ""}
+            onClick={() => changeTab(String(name))}
+          >
+            <Icon size={16} />
+            {String(name)}
+          </button>
+        ))}
+        <div className="spacer" />
+        <button onClick={importGraph} title="导入工作流" aria-label="导入 JSON">
+          <Plus size={16} />
+          导入
+        </button>
+        <button
+          title="导出当前草稿"
+          onClick={() => {
+            try {
+              download(chat.title, JSON.parse(draft))
+            } catch {
+              setIssues("请检查 JSON 格式")
+            }
+          }}
+        >
+          <Download size={16} />
+          导出
+        </button>
+        <button onClick={validate}>
+          <ScanSearch size={16} />
+          校验
+        </button>
+        {dirty ? (
+          <>
+            <button className="primary" disabled={saving} onClick={persist}>
+              <Save size={16} />
+              保存版本
+            </button>
+            <button
+              title="放弃修改"
+              aria-label="放弃修改"
+              onClick={() => {
+                change(chat.graph)
+                select(Object.keys(chat.graph)[0])
+                inspect(false)
+                set("画布")
+                setLabel("编辑工作流")
+              }}
+            >
+              <X size={16} />
+            </button>
+          </>
+        ) : (
+          <button className="primary" onClick={run}>
+            <Play size={15} />
+            运行工作流
+          </button>
+        )}
+      </div>
+      {tab === "画布" && (
+        <div className="graph-nav">
+          <button
+            disabled={!undo.current.length}
+            aria-label="撤销"
+            title="撤销"
+            onClick={() => travel(true)}
+          >
+            <Undo2 size={15} />
+          </button>
+          <button
+            disabled={!redo.current.length}
+            aria-label="重做"
+            title="重做"
+            onClick={() => travel(false)}
+          >
+            <Redo2 size={15} />
+          </button>
+          <span>
+            {flow.nodes.length} 个节点 · {flow.edges.length} 条连线
+          </span>
+          <select
+            value={selected || ""}
+            aria-label="定位节点"
+            onChange={(e) => {
+              const id = e.currentTarget.value
+              select(id)
+              void viewport.current?.fitView({ nodes: [{ id }], maxZoom: 1.25, duration: 250 })
+            }}
+          >
+            {Object.entries(graph).map(([id, n]) => (
+              <option key={id} value={id}>
+                #{id} · {n._meta?.title || n.class_type}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => {
+              updateLayout(flow.nodes)
+              remember(true)
+              requestAnimationFrame(() => void viewport.current?.fitView({ padding: 0.12 }))
+            }}
+          >
+            整理布局
+          </button>
+          <div className="spacer" />
+          <button
+            onClick={() => {
+              add(true)
+              inspect(true)
+            }}
+          >
+            <Plus size={14} />
+            添加节点
+          </button>
+          <button
+            aria-label="节点参数"
+            title="节点参数"
+            onClick={() => {
+              add(false)
+              inspect(!editing)
+            }}
+          >
+            <SlidersHorizontal size={15} />
+          </button>
+        </div>
+      )}
+      {issues && (
+        <div className="notice">
+          <span>{issues}</span>
+          <button onClick={() => setIssues("")}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {tab === "版本" ? (
+        <div className="versions">
+          {!versions.length && <p>保存工作流后即可查看历史版本。</p>}
+          {versions.map((v) => (
+            <button
+              key={v.revision}
+              onClick={async () => {
+                try {
+                  const g = await api<Graph>("/sessions/" + chat.id + "/versions/" + v.revision)
+                  setLabel("恢复 v" + v.revision)
+                  if (json(g) !== json(graph)) change(g)
+                  select(Object.keys(g)[0])
+                  set("画布")
+                  setIssues("正在预览 v" + v.revision + "。保存为新版本后生效。")
+                } catch (e) {
+                  setIssues(errorText(e))
+                }
+              }}
+            >
+              <b>v{v.revision}</b>
+              <span className="cut">{v.label}</span>
+              <small>{new Date(v.created).toLocaleString()}</small>
+            </button>
+          ))}
+        </div>
+      ) : tab === "JSON" ? (
+        <textarea
+          className="code"
+          value={raw}
+          aria-label="工作流 JSON"
+          onChange={(e) => setRaw(e.target.value)}
+          spellCheck={false}
+        />
+      ) : (
+        <div className="flow">
+          {ready && (
+            <ReactFlow<Node, Edge>
+              key={JSON.stringify(Object.keys(graph))}
+              colorMode="dark"
+              fitView
+              fitViewOptions={{ padding: 0.12 }}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              onPaneClick={() => inspect(false)}
+              onConnect={({ source, target, sourceHandle, targetHandle }) => {
+                if (
+                  !targetHandle ||
+                  source === target ||
+                  !Object.hasOwn(graph[target].inputs, targetHandle)
+                )
+                  return
+                const g = structuredClone(graph)
+                g[target].inputs[targetHandle] = [source, Number(sourceHandle)]
+                change(g)
+              }}
+
+              minZoom={0.08}
+              onInit={(instance) => {
+                viewport.current = instance
+              }}
+              nodes={nodes}
+              onNodesChange={(changes) => {
+                const layoutChanges = changes.filter(
+                  (c) => c.type === "dimensions" || c.type === "position",
+                )
+                if (layoutChanges.length) updateLayout(applyNodeChanges(layoutChanges, nodes))
+              }}
+              onNodeDragStop={() => remember()}
+              onNodeDragStart={(_, node) => select(node.id)}
+              edges={flow.edges.map((edge) => {
+                const active = edge.source === selected || edge.target === selected
+                return {
+                  ...edge,
+                  style: {
+                    ...edge.style,
+                    opacity: active || !editing ? 1 : 0.48,
+                    strokeWidth: active ? 3 : 1.6,
+                  },
+                }
+              })}
+              nodesConnectable
+              nodesDraggable
+              deleteKeyCode={null}
+              onNodeClick={(_, node) => {
+                select(node.id)
+                add(false)
+                inspect(true)
+              }}
+            >
+              <Background gap={19} size={1.25} color="#444448" />
+              <MiniMap pannable zoomable nodeColor="#727783" maskColor="#10101299" />
+              <Controls showInteractive={false} />
+            </ReactFlow>
+          )}
+          {editing && (
+            <NodeEditor
+              key={String(adding)}
+              startAdding={adding}
+              dismiss={() => {
+                inspect(false)
+                add(false)
+              }}
+              graph={graph}
+              defs={defs}
+              loadDefinition={loadDefinition}
+              selected={selected}
+              models={models}
+              online={online}
+              ask={ask}
+              report={setIssues}
+              change={(next, id) => {
+                change(next)
+                select(id)
+              }}
+            />
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

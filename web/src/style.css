@@ -368,66 +368,9 @@ i.on {
   min-height: 0;
   flex: 1;
 }
-.start {
-  overflow: auto;
-  padding-bottom: 65px;
-}
 .column {
   width: min(888px, calc(100% - 112px));
   margin: 0 auto;
-}
-main.welcome {
-  --sky-height: clamp(335px, 51vh, 570px);
-  background:
-    linear-gradient(#09090ad9, transparent 32%, transparent 51%, var(--bg) 100%) top center/100%
-      var(--sky-height) no-repeat,
-    url(/flow.webp) top center/100% var(--sky-height) no-repeat;
-}
-.welcome .top {
-  color: #eaf2f8;
-}
-.welcome .status,
-.welcome .top .icon {
-  color: #d7d9db;
-}
-.welcome .outline {
-  background: #ffffff0c;
-  border-color: #ffffff30;
-  color: white;
-}
-.welcome .outline:hover {
-  background: #ffffff21;
-}
-.intro {
-  text-align: center;
-  flex: none;
-  margin-top: clamp(30px, calc(16vh - 66px), 132px);
-  animation: appear 0.55s ease-out;
-}
-h1 {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  font-size: clamp(34px, 3vw, 48px);
-  font-weight: 650;
-  letter-spacing: 1.2px;
-  color: white;
-  line-height: 1.3;
-  margin: 0 0 10px;
-  text-shadow: 0 2px 18px #0d2c4380;
-}
-.intro p {
-  font-size: 15px;
-  line-height: 1.7;
-  margin: 0;
-  color: #e5f4ff;
-  letter-spacing: 0.5px;
-  text-shadow: 0 1px 8px #092438;
-}
-.start .dock {
-  margin-top: 34px;
-  flex: none;
 }
 .compose {
   position: relative;
@@ -440,15 +383,7 @@ h1 {
     border-color 0.2s,
     box-shadow 0.2s;
 }
-.start .compose {
-  background:
-    linear-gradient(112deg, #242628fa, #1e2023fa) padding-box,
-    linear-gradient(120deg, #70879f, #474e5a 51%, #697890) border-box;
-  border-color: transparent;
-  box-shadow: 0 12px 36px #0005;
-}
-.compose:focus-within,
-.start .compose:focus-within {
+.compose:focus-within {
   border-color: #a1d6fc;
   box-shadow:
     0 0 0 4px #7bc8ff20,
@@ -722,12 +657,6 @@ input::placeholder {
   background: #fff;
   color: #1a1b1c;
   transform: translate(2px, -2px);
-}
-.ongoing .dock {
-  padding: 16px 0 28px;
-}
-.ongoing .compose > textarea {
-  height: 55px;
 }
 .feed {
   flex: 1;
@@ -1014,22 +943,6 @@ h4 + p {
   overflow-y: auto;
   font-size: 13px;
 }
-.react-flow__node-default small {
-  display: block;
-  margin-bottom: 5px;
-}
-.flow .react-flow__node-default {
-  background: #282a2b;
-  border: 1px solid #565b5e;
-  width: 200px;
-  border-radius: 11px;
-  padding: 15px;
-  overflow-wrap: anywhere;
-}
-.flow .react-flow__node-default.selected {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 .code {
   font:
     14px/1.6 ui-monospace,
@@ -1052,25 +965,11 @@ h4 + p {
   }
 }
 @media (max-height: 760px) and (min-width: 801px) {
-  .intro {
-    margin-top: 42px;
-  }
-
-  h1 {
-    font-size: 33px;
-    margin-top: 12px;
-  }
-  .start .dock {
-    margin-top: 24px;
-  }
   .compose > textarea {
     height: 63px;
   }
   .inspiration {
     margin-top: 32px;
-  }
-  .start {
-    padding-bottom: 30px;
   }
 }
 @media (max-width: 1100px) {
@@ -1089,9 +988,6 @@ h4 + p {
   .idea span {
     font-size: 13px;
     padding: 0 10px 10px;
-  }
-  .intro p {
-    font-size: 14px;
   }
 }
 @media (max-width: 800px) {
@@ -1125,14 +1021,6 @@ h4 + p {
     padding: 0 15px;
     gap: 12px;
   }
-  .intro {
-    margin-top: 46px;
-  }
-
-  h1 {
-    font-size: 32px;
-    margin-top: 17px;
-  }
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
@@ -1158,9 +1046,6 @@ h4 + p {
   }
   .big .modal {
     padding: 12px;
-  }
-  .ongoing .dock {
-    padding: 5px 0 14px;
   }
   .result {
     flex-wrap: wrap;
@@ -1196,23 +1081,6 @@ h4 + p {
     font-size: 11px;
     margin-right: 3px;
   }
-  .intro {
-    margin-top: clamp(20px, 6vh, 58px);
-  }
-  .intro p {
-    margin: 0 auto;
-    width: 82%;
-    font-size: 13px;
-    max-width: 295px;
-  }
-
-  h1 {
-    font-size: 28px;
-    margin: 12px 0 7px;
-  }
-  .start .dock {
-    margin-top: 25px;
-  }
   .tools {
     gap: 3px;
   }
@@ -1240,9 +1108,6 @@ h4 + p {
   .section-title {
     margin-bottom: 13px;
     font-size: 14px;
-  }
-  .start {
-    padding-bottom: 32px;
   }
   .row {
     flex-wrap: wrap;
@@ -1311,15 +1176,6 @@ h4 + p {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
-.flow .react-flow__node-default.selected {
-  box-shadow:
-    0 0 0 3px #a5d9ff26,
-    0 5px 24px #74bbee2b;
-}
-.flow .react-flow__node-default:hover {
-  border-color: #8cb9da;
-}
 .flow .react-flow__handle {
   background: var(--accent);
   width: 9px;
@@ -1352,20 +1208,11 @@ article,
   color: #cfebff;
 }
 @media (max-width: 800px) {
-  main.welcome {
-    --sky-height: 375px;
-  }
   .idea {
     aspect-ratio: 1.05;
   }
 }
 @media (max-width: 540px) {
-  main.welcome {
-    --sky-height: 345px;
-  }
-  .intro p {
-    max-width: 285px;
-  }
   .shortcuts {
     gap: 6px;
     margin-top: 15px;
@@ -1439,29 +1286,12 @@ article,
   background: #ffffff0c;
   color: white;
 }
-.flow .react-flow__node-default .cut {
-  display: block;
-  font-size: 13px;
-}
-.flow .react-flow__node-default span.cut {
-  font-size: 12px;
-  margin-top: 8px;
-  color: #b6babc;
-}
-.flow .react-flow__node-default small {
-  font-size: 12px;
-  color: #9cc9ea;
-}
 @supports (field-sizing: content) {
-  .compose > textarea,
-  .ongoing .compose > textarea {
+  .compose > textarea {
     height: auto;
     field-sizing: content;
     min-height: 78px;
     max-height: 22dvh;
-  }
-  .ongoing .compose > textarea {
-    min-height: 55px;
   }
 }
 @media (max-width: 650px) {
@@ -1645,16 +1475,6 @@ aside {
   .tools .params {
     border: 0;
   }
-  .intro p {
-    width: 94%;
-    font-size: 12px;
-  }
-  .intro {
-    width: 100%;
-  }
-  main.welcome {
-    --sky-height: 320px;
-  }
   .idea span {
     font-size: 13px;
   }
@@ -1701,15 +1521,6 @@ aside {
 .flow .react-flow.dark {
   --xy-background-color: #171718;
   --xy-background-pattern-dots-color: #494a50;
-}
-.flow .react-flow__node-default {
-  background: #262729;
-  border: 1px solid #55565e;
-  color: white;
-}
-.flow .react-flow__node-default.selected {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px #0b8ce94d;
 }
 @media (max-width: 620px) {
   .graph-nav span {

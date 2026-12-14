@@ -45,7 +45,7 @@ for (const [q, a] of t.questions) {
 const works = originals.map((w, i) => ({
   ...w,
   name: t.titles[i],
-  category: t.categories[locales["zh-CN"].categories.indexOf(w.category)],
+  category: t.categories[w.category],
 }))
 const header = $("#header")
 const menu = $(".menu")
@@ -233,7 +233,7 @@ function renderGrid() {
   more.innerHTML = (expanded ? t.less : t.more) + icon("next")
   onScroll()
 }
-for (const label of [t.categories[0], ...new Set(works.map((w) => w.category))]) {
+for (const label of t.categories) {
   const b = document.createElement("button")
   b.textContent = label
   b.setAttribute("aria-pressed", String(label === category))
