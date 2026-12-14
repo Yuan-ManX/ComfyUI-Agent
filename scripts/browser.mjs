@@ -238,6 +238,30 @@ try {
   assert.equal(await page.locator('[name="seed"]').inputValue(), "26719")
   assert.equal(await page.locator('[name="steps"]').inputValue(), "40")
   await click("关闭")
+  // Both the inspector and graph use the same ComfyUI definitions.
+  const requests = new Map()
+  await page.route("**/api/status", (route) =>
+    route.fulfill({
+      json: { online: true, model: null, device: "test", comfy: "http://127.0.0.1:8188" },
+    }),
+  )
+  await page.route("**/api/models", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/nodes?name=*", (route) => {
+    const type = new URL(route.request().url()).searchParams.get("name")
+    requests.set(type, (requests.get(type) || 0) + 1)
+    return route.fulfill({ json: { input: { required: { sampler_name: [["test-sampler"]] } } } })
+  })
+  await page.reload({ waitUntil: "networkidle" })
+  await page.locator('.react-flow__node[data-id="5"]').click()
+  await page
+    .locator("datalist option")
+    .filter({ hasText: "test-sampler" })
+    .first()
+    .waitFor({ state: "attached" })
+  await click("来自 #1 · 输出 0")
+  await page.getByLabel("来源节点").waitFor()
+  assert.equal(requests.size, 6)
+  assert([...requests.values()].every((n) => n === 1))
   assert.deepEqual(errors, [])
   console.log("UI passed")
 } finally {

@@ -51,3 +51,14 @@ export function isLink(input: unknown): input is [string, number] {
     Number.isInteger(input[1])
   )
 }
+
+export function withoutNode(graph: Graph, id: string): Graph {
+  const next = structuredClone(graph)
+  delete next[id]
+  for (const node of Object.values(next)) {
+    for (const [field, value] of Object.entries(node.inputs)) {
+      if (isLink(value) && value[0] === id) node.inputs[field] = null
+    }
+  }
+  return next
+}
