@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import { readFile, stat } from "node:fs/promises"
 import assert from "node:assert/strict"
-import { works, draft } from "../public/scripts/works.js"
+import { works, draft, sizes, featured, artworkUrl } from "../public/scripts/works.js"
 
 const source = new URL("../public/", import.meta.url)
 const html = await readFile(new URL("index.html", source), "utf8")
@@ -13,8 +13,8 @@ test("local assets and section targets resolve", async () => {
     if (link.startsWith(".")) assert((await stat(new URL(link, source))).isFile(), link)
   }
   for (const work of works) {
-    const file = work.tile === undefined ? work.id : work.tile < 4 ? "gallery" : "gallery2"
-    assert((await stat(new URL("assets/" + file + ".webp", source))).size > 1000)
+    const file = artworkUrl(work)
+    assert((await stat(new URL(file, source))).size > 1000)
   }
 })
 test("every work exports an independent seven-node API graph with complete connections", () => {
@@ -40,6 +40,19 @@ test("every work exports an independent seven-node API graph with complete conne
     assert.equal(draft(w)[1].inputs.ckpt_name, "")
   }
 })
+test("all six aspect ratios preserve the chosen prompt, steps and seed", () => {
+  const work = { id: "draft", positive: "A misty lake", seed: 0 }
+  assert.equal(Object.keys(sizes).length, 6)
+  for (const ratio of Object.keys(sizes)) {
+    const [x, y] = ratio.split(":").map(Number)
+    const graph = draft(work, ratio, 20)
+    const { width, height } = graph[4].inputs
+    assert.equal(width * y, height * x)
+    assert.equal(graph[2].inputs.text, work.positive)
+    assert.equal(graph[5].inputs.steps, 20)
+    assert.equal(graph[5].inputs.seed, 0)
+  }
+})
 test("site content has no private credentials or runtime API dependencies", async () => {
   const files = [
     "index.html",
@@ -61,8 +74,13 @@ test("all locales cover navigation, artwork, controls and FAQ", () => {
   const keys = [...html.matchAll(/data-t="([^"]+)"/g)].map((m) => m[1])
   assert.equal(Object.keys(locales).length, 5)
   for (const t of Object.values(locales)) {
+    assert.deepEqual(Object.keys(t).sort(), Object.keys(locales.en).sort())
     for (const key of keys) assert(t[key], key)
     assert.equal(t.titles.length, works.length)
+    for (const list of [t.captions, t.headlines, t.tabs]) {
+      assert.equal(list.length, featured.length)
+      assert(list.every((label) => label.trim()))
+    }
     assert.equal(t.controls.length, 8)
     assert.equal(t.questions.length, 6)
     assert.equal(t.categories.length, 5)
