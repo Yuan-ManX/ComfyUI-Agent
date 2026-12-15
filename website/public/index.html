@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#090b0f" />
-    <title>ComfyUI-Agent · Edit ComfyUI workflows in chat</title>
+    <title>ComfyUI-Agent · From prompt to ComfyUI workflow</title>
     <meta
       name="description"
       content="Build and edit a ComfyUI workflow side by side with your conversation. Review each version and run it on your own server."
@@ -20,15 +20,63 @@
   </head>
   <body>
     <header id="header">
+      <a class="announcement" href="#gallery"
+        ><span data-t="news"></span><b data-t="discover"></b
+        ><svg><use href="./assets/icons.svg#arrow" /></svg
+      ></a>
       <div class="wrap bar">
         <a class="brand" href="#overview"
           ><img src="./assets/logo.svg?v=azure2" width="38" height="38" alt="" />ComfyUI-Agent</a
         >
         <nav id="navigation">
-          <a href="#features" data-t="workflow">Workflow</a
-          ><a href="#gallery" data-t="gallery">Gallery</a><a href="#faq" data-t="faq">FAQ</a>
+          <div class="fly">
+            <button aria-expanded="false" aria-controls="nav-features">
+              <span data-t="features"></span><svg><use href="./assets/icons.svg#next" /></svg>
+            </button>
+            <div class="drop" id="nav-features" hidden>
+              <a href="#tools" data-t="chatTitle"></a><a href="#features" data-t="graph"></a
+              ><a href="#history" data-t="historyTitle"></a>
+            </div>
+          </div>
+          <div class="fly">
+            <button aria-expanded="false" aria-controls="nav-useCases">
+              <span data-t="useCases"></span><svg><use href="./assets/icons.svg#next" /></svg>
+            </button>
+            <div class="drop" id="nav-useCases" hidden><div id="cases"></div></div>
+          </div>
+          <div class="fly">
+            <button aria-expanded="false" aria-controls="nav-resources">
+              <span data-t="resources"></span><svg><use href="./assets/icons.svg#next" /></svg>
+            </button>
+            <div class="drop" id="nav-resources" hidden>
+              <a href="https://github.com/Yuan-ManX/ComfyUI-Agent" target="_blank" rel="noopener"
+                >GitHub</a
+              ><a
+                href="https://github.com/Yuan-ManX/ComfyUI-Agent/releases"
+                target="_blank"
+                rel="noopener"
+                >Releases</a
+              ><a href="https://github.com/Yuan-ManX/ComfyUI-Agent/issues" target="_blank" rel="noopener"
+                >Issues</a
+              ><a
+                href="https://github.com/Yuan-ManX/ComfyUI-Agent/blob/main/LICENSE"
+                target="_blank"
+                rel="noopener"
+                >License</a
+              >
+            </div>
+          </div>
+          <a href="#gallery" data-t="gallery"></a><a href="#faq" data-t="faq"></a>
         </nav>
         <div class="actions">
+          <a
+            class="repository"
+            href="https://github.com/Yuan-ManX/ComfyUI-Agent"
+            target="_blank"
+            rel="noopener"
+            aria-label="GitHub"
+            ><svg><use href="./assets/icons.svg#github" /></svg>GitHub</a
+          >
           <label class="language"
             ><svg viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="9.5" />
@@ -58,104 +106,261 @@
     </header>
     <main>
       <section id="overview" class="hero">
-        <div class="backdrop" aria-hidden="true">
-          <img class="active" src="./assets/orbit.webp" fetchpriority="high" alt="" />
-          <img src="./assets/dusk.webp" fetchpriority="low" alt="" />
-          <img src="./assets/tide.webp" fetchpriority="low" alt="" />
-        </div>
-        <div class="wrap stage">
-          <div class="hero-copy">
-            <h1>
-              <span data-t="first">Edit ComfyUI</span><br /><span data-t="second"
-                >workflows in chat.</span
-              >
-            </h1>
-            <p data-t="intro">
-              Describe a shot. Adjust the nodes on the same canvas, then run the workflow on your own
-              server.
-            </p>
-            <div class="ctas">
-              <a id="create" class="btn primary" href="#features"
-                ><span data-t="explore">Explore workflows</span
-                ><svg><use href="./assets/icons.svg#arrow" /></svg
-              ></a>
-              <a
-                class="btn secondary"
-                href="https://github.com/Yuan-ManX/ComfyUI-Agent"
-                target="_blank"
-                rel="noopener"
-                ><svg><use href="./assets/icons.svg#github" /></svg>GitHub</a
-              >
+        <div class="hero-copy">
+          <p class="kicker" data-t="eyebrow">Open-source AI agent for ComfyUI</p>
+          <h1>
+            <span data-t="first">Turn a prompt into</span>
+            <span class="headline"
+              ><span id="changing">cinematic portraits</span>
+              <span data-t="second">with ComfyUI</span></span
+            >
+          </h1>
+          <p class="intro" data-t="intro"></p>
+          <form id="builder">
+            <div class="composer">
+              <button type="button" id="options" aria-expanded="false" aria-controls="settings">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9.5" />
+                  <path d="M12 7v10M7 12h10" />
+                </svg>
+              </button>
+              <textarea
+                id="scene"
+                rows="1"
+                maxlength="1200"
+                spellcheck="false"
+                autocomplete="off"
+              ></textarea>
             </div>
-          </div>
-          <div class="showcase">
-            <button id="caption">
-              <span></span><svg><use href="./assets/icons.svg#out" /></svg>
+            <button id="create" type="submit" class="btn primary" data-t="explore">
+              Build workflow
             </button>
-            <div class="meter"><i></i><i></i><i></i></div>
+            <span class="or" data-t="or"></span>
+            <button id="sample" type="button" class="btn secondary" data-t="sampleAction"></button>
+            <div id="settings" hidden>
+              <div class="builder-tools">
+                <label
+                  ><span data-t="ratio"></span
+                  ><select id="format"></select
+                ></label>
+                <label
+                  ><span data-t="steps"></span
+                  ><select id="quality"></select
+                ></label>
+              </div>
+              <div class="examples"><span data-t="tryIt"></span></div>
+            </div>
+          </form>
+        </div>
+        <template id="scene-card">
+          <button class="frame">
+            <span class="floating">
+              <span class="node">
+                <b><img src="./assets/logo.svg" width="22" alt="" />ComfyUI-Agent</b>
+                <span class="short-prompt"></span>
+              </span>
+              <svg viewBox="0 0 280 72" aria-hidden="true">
+                <path d="M34 0 C34 51 212 16 212 72" pathLength="1" />
+                <circle cx="34" cy="4" r="4" />
+                <circle cx="212" cy="68" r="4" />
+              </svg>
+              <span class="node sampler"
+                ><b>KSampler</b><span>steps <strong>30</strong></span
+                ><span>seed <strong class="seed"></strong></span
+              ></span>
+            </span>
+            <span class="caption"
+              ><svg><use href="./assets/icons.svg#out" /></svg
+            ></span>
+          </button>
+        </template>
+        <div class="showcase">
+          <div class="reel">
+            <button id="previous" class="arrow">
+              <svg><use href="./assets/icons.svg#arrow" /></svg>
+            </button>
+            <button id="next" class="arrow">
+              <svg><use href="./assets/icons.svg#arrow" /></svg>
+            </button>
+          </div>
+          <div class="slide-tabs">
+            <div class="meter"></div>
             <button id="toggle"></button>
           </div>
+        </div>
+        <div class="collection">
+          <p data-t="collection"></p>
+          <div class="strip"></div>
+        </div>
+      </section>
+      <section class="wrap block" id="tools">
+        <div class="lead">
+          <p class="kicker" data-t="features"></p>
+          <h2 data-t="toolsHeading"></h2>
+        </div>
+        <div class="pair">
+          <article>
+            <button class="illustration edit-photo" data-art="3">
+              <span class="edit-example"
+                ><i><img src="./assets/logo.svg" alt="" width="24" />ComfyUI-Agent</i
+                ><span data-t="exampleEdit"></span><b>↗</b></span
+              >
+            </button>
+            <h3 data-t="chatTitle"></h3>
+            <p data-t="chatBody"></p>
+          </article>
+          <article>
+            <button class="illustration aspect-photo" data-art="1">
+              <span class="horizontal"><em>16:9</em></span>
+              <svg><use href="./assets/icons.svg#arrow" /></svg>
+              <span class="vertical"><em>9:16</em></span>
+            </button>
+            <h3 data-t="aspectTitle"></h3>
+            <p data-t="aspectBody"></p>
+          </article>
         </div>
       </section>
       <section class="wrap block" id="features">
         <div class="section-head">
-          <h2 data-t="graph">Inside the workflow</h2>
+          <p class="kicker" data-t="demo"></p>
+          <h2 data-t="graph">Your workflow</h2>
           <div class="presets"></div>
         </div>
         <div class="player">
-          <div class="player-head">
-            <span id="graph-title"></span><span class="meta" data-t="nodes"></span>
-            <div class="tools">
-              <button id="minus">−</button><button id="fit">100%</button><button id="plus">+</button>
+          <div class="conversation">
+            <div class="speaker"><img src="./assets/logo.svg?v=azure2" alt="" width="26" />Agent</div>
+            <div class="thread">
+              <p id="request"></p>
+              <p id="response" role="status"></p>
+            </div>
+            <div class="commands">
+              <button id="portrait" data-t="portrait"></button>
+              <button id="check" data-t="check"></button>
+              <button id="restore" data-t="restore"></button>
+            </div>
+            <form id="revise">
+              <textarea id="rewrite" rows="2" maxlength="1200" required></textarea>
+              <button type="submit" disabled>
+                <svg><use href="./assets/icons.svg#arrow" /></svg>
+              </button>
+            </form>
+          </div>
+          <div class="canvas-panel">
+            <div class="player-head">
+              <b>ComfyUI</b><span id="rev">v1</span><span class="meta" data-t="nodes"></span>
+              <div class="tools">
+                <button id="minus">−</button><button id="fit">100%</button><button id="plus">+</button>
+                <button id="expand" aria-pressed="false">
+                  <svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" /></svg>
+                </button>
+              </div>
+            </div>
+            <div class="viewport"><canvas id="graph"></canvas></div>
+            <div class="settings">
+              <button id="edit">
+                <svg viewBox="0 0 24 24"><path d="M16 4l4 4M4 20l4-1L21 6l-4-4L5 15z" /></svg
+                ><span data-t="edit"></span>
+              </button>
+              <label
+                ><span data-t="steps"></span
+                ><input type="range" id="sampling" min="10" max="50" step="10" value="30" /><output
+                  for="sampling"
+                  >30</output
+                ></label
+              >
+              <button id="export">
+                <svg><use href="./assets/icons.svg#download" /></svg><span data-t="download"></span>
+              </button>
             </div>
           </div>
-          <div class="viewport"><canvas id="graph"></canvas></div>
-          <div class="settings">
-            <label
-              ><span data-t="steps"></span
-              ><input type="range" id="sampling" min="10" max="50" step="10" value="30" /><output
-                for="sampling"
-                >30</output
-              ></label
-            >
-            <button id="export">
-              <svg><use href="./assets/icons.svg#download" /></svg><span data-t="download"></span>
-            </button>
-          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="history">
+        <div class="lead">
+          <p class="kicker" data-t="workflow"></p>
+          <h2 data-t="pipeline"></h2>
+        </div>
+        <div class="pipeline">
+          <article>
+            <div class="step-art">
+              <span class="spec"><b>CLIP Text Encode</b><span data-t="exampleEdit"></span></span>
+            </div>
+            <h3 data-t="promptTitle"></h3>
+            <p data-t="promptBody"></p>
+          </article>
+          <article>
+            <div class="step-art">
+              <span class="spec"
+                ><b>KSampler</b><span>✓ &nbsp; model</span><span>✓ &nbsp; latent_image</span></span
+              >
+            </div>
+            <h3 data-t="checkTitle"></h3>
+            <p data-t="checkBody"></p>
+          </article>
+          <article>
+            <div class="step-art"><img src="./assets/echo.webp" width="160" alt="" /></div>
+            <h3 data-t="historyTitle"></h3>
+            <p data-t="historyBody"></p>
+          </article>
         </div>
       </section>
       <section class="wrap block" id="gallery">
         <div class="section-head">
-          <h2 data-t="gallery"></h2>
+          <div>
+            <h2 data-t="gallery"></h2>
+            <p data-t="galleryIntro"></p>
+          </div>
           <div class="filters"></div>
         </div>
         <div class="grid"></div>
         <button id="more" class="btn secondary"></button>
       </section>
       <section class="wrap block" id="faq">
-        <h2 data-t="faq"></h2>
+        <h2 data-t="faqHeading"></h2>
         <div class="answers"></div>
+      </section>
+      <section class="wrap finale">
+        <img src="./assets/logo.svg?v=azure2" width="58" alt="" />
+        <h2 data-t="full"></h2>
+        <p data-t="fullIntro"></p>
+        <a
+          class="btn primary github-project"
+          href="https://github.com/Yuan-ManX/ComfyUI-Agent"
+          target="_blank"
+          rel="noopener"
+          ><svg><use href="./assets/icons.svg#github" /></svg><span data-t="github"></span
+          ><svg><use href="./assets/icons.svg#out" /></svg
+        ></a>
       </section>
     </main>
     <footer>
       <div class="wrap">
-        <a class="brand" href="#overview"
-          ><img src="./assets/logo.svg?v=azure2" alt="" width="30" />ComfyUI-Agent</a
-        ><span>© 2026 ComfyUI-Agent</span>
-        <div class="project-links">
-          <a href="https://github.com/Yuan-ManX/ComfyUI-Agent" target="_blank" rel="noopener">GitHub</a>
-          <a href="https://github.com/Yuan-ManX/ComfyUI-Agent/issues" target="_blank" rel="noopener"
-            >Issues</a
-          >
-          <a href="https://github.com/Yuan-ManX/ComfyUI-Agent/releases" target="_blank" rel="noopener"
+        <div class="signature">
+          <a class="brand" href="#overview"
+            ><img src="./assets/logo.svg?v=azure2" alt="" width="30" />ComfyUI-Agent</a
+          ><span>© 2026 ComfyUI-Agent</span>
+        </div>
+        <div class="footer-links">
+          <b data-t="features"></b><a href="#tools" data-t="chatTitle"></a
+          ><a href="#features" data-t="graph"></a><a href="#history" data-t="historyTitle"></a>
+        </div>
+        <div class="footer-links">
+          <b data-t="useCases"></b>
+          <div id="footer-cases"></div>
+        </div>
+        <div class="footer-links">
+          <b data-t="resources"></b
+          ><a href="https://github.com/Yuan-ManX/ComfyUI-Agent" target="_blank" rel="noopener">GitHub</a
+          ><a href="https://github.com/Yuan-ManX/ComfyUI-Agent/releases" target="_blank" rel="noopener"
             >Releases</a
-          >
-          <a
+          ><a href="https://github.com/Yuan-ManX/ComfyUI-Agent/issues" target="_blank" rel="noopener"
+            >Issues</a
+          ><a
             href="https://github.com/Yuan-ManX/ComfyUI-Agent/blob/main/LICENSE"
             target="_blank"
             rel="noopener"
             >License</a
-          >
+          ><a href="#faq" data-t="faq"></a>
         </div>
       </div>
     </footer>
