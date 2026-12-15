@@ -96,8 +96,21 @@ export const works = [
       "hand painted illustration of a small red train winding through summer hills, yellow wildflowers, green meadows, towering white clouds, vivid blue sky",
   },
 ]
-export function draft(work) {
-  const size = work.tile === undefined ? [1280, 720] : [1152, 768]
+export const featured = [0, 1, 2, 3, 5, 8, 9, 11]
+export function artworkUrl(work) {
+  const file = work.tile === undefined ? work.id : work.tile < 4 ? "gallery" : "gallery2"
+  return "./assets/" + file + ".webp"
+}
+export const sizes = {
+  "16:9": [1280, 720],
+  "3:2": [1152, 768],
+  "4:3": [1152, 864],
+  "1:1": [1024, 1024],
+  "3:4": [864, 1152],
+  "9:16": [720, 1280],
+}
+export function draft(work, ratio = work.tile === undefined ? "16:9" : "3:2", steps = 30) {
+  const size = sizes[ratio]
   return {
     1: { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "" } },
     2: {
@@ -119,7 +132,7 @@ export function draft(work) {
         negative: ["3", 0],
         latent_image: ["4", 0],
         seed: work.seed,
-        steps: 30,
+        steps,
         cfg: 7,
         sampler_name: "euler",
         scheduler: "normal",
