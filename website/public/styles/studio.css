@@ -14,10 +14,7 @@ h2 {
 .player-head,
 .tools,
 .settings,
-.settings label,
-.prompt-row,
-.parameters,
-.tuning {
+.settings label {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -28,8 +25,7 @@ h2 {
   gap: 16px;
   margin-bottom: 26px;
 }
-.settings,
-.prompt-row {
+.settings {
   justify-content: space-between;
 }
 .presets,
@@ -111,6 +107,7 @@ canvas:active {
   overflow: hidden;
 }
 .gallery-card {
+  margin: 0;
   border-radius: 15px;
   aspect-ratio: 1.33;
   display: block;
@@ -132,7 +129,7 @@ canvas:active {
 .gallery-card:hover .print {
   transform: scale(1.05);
 }
-.gallery-card > span {
+.gallery-card figcaption {
   position: absolute;
   inset: auto 0 0;
   padding: 60px 20px 20px;
@@ -149,12 +146,6 @@ canvas:active {
   color: #c3c9d1;
   margin-bottom: 6px;
   letter-spacing: 0;
-}
-.gallery-card i {
-  position: absolute;
-  right: 18px;
-  bottom: 20px;
-  color: #fff;
 }
 #more {
   display: flex;
@@ -183,85 +174,6 @@ details p {
   line-height: 1.7;
   padding: 0 32px 24px 0;
 }
-dialog {
-  width: min(960px, 94%);
-  max-height: 92dvh;
-  padding: 0;
-  background: #181b21;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  overflow: auto;
-}
-dialog::backdrop {
-  background: #05060ac7;
-  backdrop-filter: blur(12px);
-}
-body:has(dialog[open]) {
-  overflow: hidden;
-}
-.detail {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.close {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 1;
-}
-#preview {
-  position: relative;
-}
-#preview .print {
-  position: absolute;
-  inset: 0;
-}
-#preview .tile {
-  aspect-ratio: 1;
-  width: auto;
-  height: 100%;
-}
-.detail-text {
-  display: grid;
-  gap: 18px;
-  padding: 40px 34px 20px;
-  font-size: 14px;
-}
-.detail h2 {
-  font-size: 32px;
-}
-#art-type,
-.prompt-row button,
-.detail small {
-  color: #88c7ff;
-}
-.prompt-row h3 {
-  font-size: 14px;
-}
-#prompt {
-  line-height: 1.6;
-  color: #c3cbd7;
-  min-height: 92px;
-}
-.tuning label {
-  display: grid;
-  gap: 8px;
-  flex: 1;
-}
-.tuning select {
-  background: #242931;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 10px;
-  font: inherit;
-}
-.parameters {
-  color: var(--muted);
-  font-size: 13px;
-}
-.detail small {
-  min-height: 15px;
-}
 @media (max-width: 970px) {
   .grid {
     grid-template-columns: repeat(2, 1fr);
@@ -282,12 +194,9 @@ body:has(dialog[open]) {
     aspect-ratio: 0.8;
     border-radius: 10px;
   }
-  .gallery-card > span {
+  .gallery-card figcaption {
     font-size: 15px;
     padding: 42px 10px 12px;
-  }
-  .gallery-card i {
-    display: none;
   }
   .filters button,
   .presets button {
@@ -319,27 +228,8 @@ body:has(dialog[open]) {
   .settings svg {
     width: 15px;
   }
-  .detail {
-    display: block;
-  }
-  #preview {
-    height: 31vh;
-  }
-  .detail-text {
-    padding: 22px;
-    gap: 13px;
-  }
-  .detail h2 {
-    font-size: 26px;
-  }
 }
 
-#import-hint {
-  color: var(--muted);
-  line-height: 1.55;
-  font-size: 13px;
-}
-.section-head div p,
 .finale p {
   font-size: 17px;
   line-height: 1.6;
@@ -387,7 +277,7 @@ body:has(dialog[open]) {
   min-width: 0;
 }
 .conversation {
-  background: #1d1e20;
+  background: #1e1f22;
   border-right: 1px solid var(--border);
 }
 .speaker,
@@ -399,20 +289,62 @@ body:has(dialog[open]) {
   gap: 9px;
   font-weight: 550;
   font-size: 15px;
-  background: #202123;
+  background: #222326;
   border-bottom: 1px solid var(--border);
   flex-wrap: nowrap;
 }
+
+.speaker > svg,
+.canvas-title svg {
+  color: #77c3ff;
+}
+.speaker #rev {
+  margin-left: auto;
+  color: #b8bec9;
+  font: 12px monospace;
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: #ffffff08;
+  border: 1px solid #ffffff14;
+}
+.canvas-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.canvas-title svg {
+  width: 16px;
+  height: 16px;
+}
 .thread {
   flex: 1;
-  padding: 20px var(--space);
+  padding: var(--space);
   font-size: 14px;
-  line-height: 1.55;
+  line-height: 1.5;
+}
+.context-cover {
+  position: relative;
+  height: clamp(108px, 10.8vw, 158px);
+  overflow: hidden;
+  border-radius: 9px;
+  margin-bottom: 14px;
+}
+#current-art {
+  height: 100%;
+}
+.context-cover b {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 34px 13px 10px;
+  font-weight: 550;
+  font-size: 17px;
+  background: linear-gradient(transparent, #080b10ea);
 }
 #request {
-  border-radius: 13px 13px 3px 13px;
-  background: #28394c;
-  padding: 11px 13px;
+  border-radius: 10px 10px 2px 10px;
+  background: #273b51;
+  border: 1px solid #37536e;
+  padding: 9px 12px;
   margin-left: 8%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -422,36 +354,47 @@ body:has(dialog[open]) {
 }
 #response {
   color: #d8dce3;
-  margin-top: 18px;
+  margin-top: 13px;
   overflow-wrap: anywhere;
 }
 .commands {
   display: grid;
-  gap: 8px;
   margin: 0 var(--space) var(--space);
+  background: #2a2b2f;
+  border: 1px solid #ffffff0e;
+  border-radius: 8px;
+  overflow: hidden;
 }
 .commands button {
-  justify-content: space-between;
   text-align: left;
-  background: #26272a;
-  border: 1px solid var(--border);
-  color: #e0e1e6;
-  padding: 10px 13px;
-  gap: 5px;
-  border-radius: 9px;
+  justify-content: flex-start;
+  color: #e0e3e8;
+  padding: 10px 11px;
+  gap: 9px;
   font-size: 13px;
+}
+.commands button + button {
+  border-top: 1px solid #ffffff10;
+}
+.commands button svg {
+  width: 16px;
+  height: 16px;
+  color: #9fcfff;
 }
 .commands button:after {
   content: "↗";
-  color: #83c7ff;
+  color: #949ba6;
+  margin-left: auto;
 }
 .commands button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 .commands button:enabled:hover {
-  background: #23394d;
-  border-color: #4580ab;
+  background: #34363b;
+}
+.commands button:focus-visible {
+  outline-offset: -3px;
 }
 #revise {
   display: flex;
@@ -459,9 +402,9 @@ body:has(dialog[open]) {
   gap: 6px;
   padding: 11px;
   margin: 0 var(--space) var(--space);
-  background: #292a2e;
-  border: 1px solid #44464c;
-  border-radius: 14px;
+  background: #2a2b2f;
+  border: 1px solid #43464d;
+  border-radius: 10px;
 }
 #revise:focus-within {
   border-color: var(--blue);
@@ -481,8 +424,8 @@ body:has(dialog[open]) {
 #revise button {
   width: 31px;
   height: 31px;
-  background: #0a86e5;
-  border-radius: 50%;
+  background: #067fdc;
+  border-radius: 6px;
   flex: none;
 }
 #revise button:disabled {
@@ -496,10 +439,7 @@ body:has(dialog[open]) {
 .canvas-panel {
   min-height: clamp(512px, 40vw, 585px);
 }
-#rev {
-  color: #9cceff;
-  font: 12px monospace;
-}
+
 .tools button {
   padding: 6px 9px;
 }
@@ -512,19 +452,18 @@ body:has(dialog[open]) {
 }
 .settings {
   border-top: 1px solid var(--border);
-  background: #202123;
+  background: #222326;
   gap: 8px;
 }
 #edit {
   color: #dee1e6;
 }
-#export {
-  padding: 9px 13px;
-  background: #087fd7;
-  color: white;
-  border-radius: 8px;
+#dimensions {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 12px;
 }
-#export:hover,
 #revise button:enabled:hover {
   background: #178fed;
 }
@@ -568,8 +507,26 @@ body:has(dialog[open]) {
     font-size: 13px;
     height: 42px;
   }
-  .speaker img {
-    width: 21px;
+  .speaker svg {
+    width: 16px;
+  }
+  .context-cover {
+    height: 78px;
+    margin-bottom: 9px;
+  }
+  .context-cover b {
+    font-size: 13px;
+    padding: 18px 8px 6px;
+  }
+  .canvas-title {
+    font-size: 12px;
+  }
+  #dimensions {
+    font-size: 11px;
+  }
+  .commands button svg {
+    width: 13px;
+    height: 13px;
   }
   .commands button:after {
     display: none;
@@ -585,10 +542,9 @@ body:has(dialog[open]) {
   #response {
     margin-top: 12px;
   }
-  .commands {
-    gap: 5px;
-  }
+
   .commands button {
+    gap: 5px;
     padding: 7px;
     font-size: 12px;
   }
@@ -617,18 +573,21 @@ body:has(dialog[open]) {
     padding: 8px;
     gap: 4px;
   }
-  #export {
-    padding: 9px;
-  }
-  #export span {
-    display: none;
-  }
-  .section-head div p,
   .finale p {
     font-size: 15px;
   }
 }
-@media (max-width: 445px) {
+@media (max-width: 460px) {
+  .commands button svg {
+    display: none;
+  }
+  .context-cover {
+    height: 68px;
+  }
+  .speaker #rev {
+    font-size: 10px;
+    padding: 3px;
+  }
   .player {
     grid-template-columns: 38% minmax(0, 1fr);
     --space: 6px;

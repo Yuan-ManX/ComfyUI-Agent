@@ -1,10 +1,11 @@
 import { chromium } from "playwright-core"
 import assert from "node:assert/strict"
-import { mkdtemp, readFile } from "node:fs/promises"
+import { mkdtemp } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { works, featured } from "../public/scripts/works.js"
+import { locales } from "../public/scripts/locales.js"
+import { featured } from "../public/scripts/works.js"
 const dir = await mkdtemp(join(tmpdir(), "comfy-site-"))
 console.log(dir)
 const browser = await chromium.launch({
@@ -15,6 +16,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(5000)
   const errors = []
+  page.on("download", (event) => errors.push("Unexpected download " + event.suggestedFilename()))
   page.on("pageerror", (e) => (console.log(e.stack), errors.push(e.message)))
   page.on("console", (e) => {
     if (e.type() === "error") (console.log(e.text()), errors.push(e.text()))
@@ -57,9 +59,13 @@ try {
   await page.goto(base, { waitUntil: "networkidle" })
   assert.equal(
     await page.locator(".launch").getAttribute("href"),
-    pages ? "https://github.com/Yuan-ManX/ComfyUI-Agent#quick-start" : "http://localhost:4000/",
+    "https://github.com/Yuan-ManX/ComfyUI-Agent",
   )
-  if (pages) assert.equal(await page.locator('a[href*="localhost"],a[href*="127.0.0.1"]').count(), 0)
+  assert.equal(await page.locator('a[href*="localhost"],a[href*="127.0.0.1"]').count(), 0)
+  assert.equal(await page.locator(".launch").getAttribute("target"), "_blank")
+  assert.match(await page.locator(".launch").innerText(), /GitHub/)
+  assert.equal(await page.locator("footer .footer-links").count(), 3)
+  assert.equal(await page.locator("#footer-cases a").count(), 4)
   const github = page.locator(".finale a")
   assert.equal(await github.getAttribute("href"), "https://github.com/Yuan-ManX/ComfyUI-Agent")
   assert.equal(await github.getAttribute("target"), "_blank")
@@ -85,6 +91,7 @@ try {
       .evaluate((img) => img.complete && img.naturalWidth > 0),
   )
   assert.equal(await page.locator("html").getAttribute("lang"), "en")
+  assert.equal(await page.title(), "ComfyUI-Agent：Open-source AI agent for ComfyUI")
   await shot("hero")
   await page.locator("#features").evaluate((e) => e.scrollIntoView({ behavior: "instant" }))
   await page.waitForTimeout(220)
@@ -110,28 +117,18 @@ try {
   await page.waitForSelector('.presets button:nth-child(2)[aria-pressed="true"]')
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
   await hit('.frame[data-position="center"]')
-  await page.selectOption("#ratio", "3:4")
-  await page.selectOption("#steps", "40")
-  if (pages) {
-    assert.equal(await page.locator("#remix").getAttribute("href"), null)
-    assert(await page.locator("#import-hint").isVisible())
-  } else
-    assert.match(await page.locator("#remix").getAttribute("href"), /idea=dusk&ratio=3%3A4&steps=40/)
-  async function getGraph(sel) {
-    const evt = page.waitForEvent("download")
-    await hit(sel)
-    return JSON.parse(await readFile(await (await evt).path(), "utf8"))
-  }
-  const draft = await getGraph("#download")
-  assert.equal(draft[4].inputs.width, 864)
-  assert.equal(draft[5].inputs.steps, 40)
-  await hit(".close")
+  const state = () =>
+    page.evaluate(() => ({
+      prompt: document.querySelector("#request").textContent,
+      size: document.querySelector("#dimensions").textContent,
+      steps: Number(document.querySelector("#sampling").value),
+    }))
+  assert.deepEqual(await state(), { prompt: locales.en.captions[1], size: "1280 × 720", steps: 30 })
   await view(1440, 900)
   await page.locator(".presets button").nth(2).click()
   await page.locator("#sampling").press("ArrowRight")
-  const graph = await getGraph("#export")
-  assert.equal(graph[5].inputs.steps, 40)
-  assert.equal(graph[5].inputs.seed, works[2].seed)
+  assert.equal((await state()).steps, 40)
+  assert.equal((await state()).prompt, locales.en.captions[2])
   await hit("#plus")
   assert.equal(await page.locator("#fit").textContent(), "125%")
   await hit("#fit")
@@ -142,10 +139,8 @@ try {
   await page.selectOption("#format", "3:4")
   await page.selectOption("#quality", "20")
   await hit("#create")
-  const custom = await getGraph("#export")
-  assert.equal(custom[2].inputs.text, prompt)
-  assert.equal(custom[4].inputs.width, 864)
-  assert.equal(custom[5].inputs.steps, 20)
+  const custom = await state()
+  assert.deepEqual(custom, { prompt, size: "864 × 1152", steps: 20 })
   assert.equal(page.url(), base)
   await hit("#portrait")
   await hit("#check")
@@ -153,40 +148,33 @@ try {
   await shot("custom")
   await hit(".presets button")
   await page.locator(".presets button").last().click()
-  const vertical = await getGraph("#export")
-  assert.equal(vertical[4].inputs.width, 720)
-  assert.equal(vertical[4].inputs.height, 1280)
-  assert.equal(vertical[5].inputs.seed, custom[5].inputs.seed)
+  assert.deepEqual(await state(), { ...custom, size: "720 × 1280" })
   await hit("#restore")
-  assert.deepEqual(await getGraph("#export"), custom)
+  assert.deepEqual(await state(), custom)
   await hit("#edit")
   assert.equal(await page.inputValue("#scene"), prompt)
   await page.locator("#scene").press("Enter")
-  assert.deepEqual(await getGraph("#export"), custom)
+  assert.deepEqual(await state(), custom)
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
   await hit("#options")
   await hit(".examples button")
   assert.equal(await page.locator(".examples button").first().getAttribute("aria-pressed"), "true")
-  assert.equal(await page.inputValue("#scene"), works[0].positive)
+  assert.equal(await page.inputValue("#scene"), locales.en.captions[0])
   await hit("#create")
-  assert.equal((await getGraph("#export"))[5].inputs.seed, works[0].seed)
+  assert.equal((await state()).prompt, locales.en.captions[0])
   await page.locator("#tools").evaluate((el) => el.scrollIntoView({ behavior: "instant" }))
   await shot("studio")
   await hit(".aspect-photo")
-  assert.equal(await page.inputValue("#ratio"), "9:16")
-  await hit(".close")
+  assert.equal((await state()).size, "720 × 1280")
   await hit("#sample")
-  assert.equal((await getGraph("#export"))[5].inputs.seed, works[0].seed)
+  assert.equal((await state()).prompt, locales.en.captions[0])
   await view(520, 757)
   await page.emulateMedia({ reducedMotion: "reduce" })
   for (let i = 0; i < featured.length; i++) {
     await page.locator(".meter button").nth(i).click()
     assert.equal(await page.locator(".frame:visible").count(), 3)
     await hit("#sample")
-    const suggestion = await getGraph("#export")
-    const example = works[featured[i]]
-    assert.equal(suggestion[5].inputs.seed, example.seed)
-    assert.equal(suggestion[2].inputs.text, example.positive)
+    assert.equal((await state()).prompt, locales.en.captions[featured[i]])
   }
   await hit("#next")
   assert.equal(await page.locator(".hero").getAttribute("data-slide"), "0")
@@ -199,11 +187,9 @@ try {
   assert(agent.x + agent.width <= canvas.x && canvas.y >= agent.y && canvas.y < agent.y + agent.height)
   await page.fill("#rewrite", "A red train at night")
   await hit("#revise button")
-  const revised = await getGraph("#export")
-  assert.equal(revised[2].inputs.text, "A red train at night")
-  assert.equal(revised[5].inputs.seed, works[featured.at(-1)].seed)
+  assert.equal((await state()).prompt, "A red train at night")
   await hit("#restore")
-  assert.equal((await getGraph("#export"))[2].inputs.text, works[featured.at(-1)].positive)
+  assert.equal((await state()).prompt, locales.en.captions[featured.at(-1)])
   await hit("#expand")
   assert(await page.locator(".conversation").isHidden())
   assert((await page.locator("#graph").boundingBox()).width > canvas.width)
@@ -212,22 +198,44 @@ try {
   await view(1440, 900)
   await hit("#more")
   assert.equal(await page.locator(".gallery-card").count(), 12)
+  assert.equal(await page.locator(".grid a, .grid button, dialog").count(), 0)
+  const beforeGallery = await state()
+  const galleryUrl = page.url()
+  for (const [index, title] of locales.en.titles.entries()) {
+    const card = page.locator(".gallery-card").nth(index)
+    assert((await card.textContent()).includes(title))
+    await card.click()
+    assert.equal(page.url(), galleryUrl)
+    assert.deepEqual(await state(), beforeGallery)
+  }
   await page.locator(".filters button").last().click()
   assert.equal(await page.locator(".gallery-card").count(), 2)
-  await hit(".gallery-card")
-  await shot("detail")
-  await hit(".close")
+  await shot("gallery")
   await hit('[aria-controls="nav-useCases"]')
   await hit("#cases a")
   assert.equal(await page.locator(".gallery-card").count(), 3)
   await hit("summary")
   await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }))
   await shot("finale")
+  await hit("#footer-cases a")
+  assert.equal(await page.locator(".gallery-card").count(), 3)
   await page.emulateMedia({ reducedMotion: "reduce" })
   for (const lang of ["zh-CN", "ja", "ko", "es", "en"]) {
     await page.selectOption("#locale", lang)
     await page.waitForSelector("html[lang='" + lang + "']")
     await page.waitForLoadState("load")
+    assert.equal(await page.title(), "ComfyUI-Agent：" + locales[lang].eyebrow)
+    assert.equal(
+      await page
+        .locator('a[download], [href*=".json"], #source, #draft-source, #download, #export')
+        .count(),
+      0,
+    )
+    assert.equal(await page.locator(".finale p").textContent(), locales[lang].fullIntro)
+    assert.equal(
+      await page.locator(".launch").getAttribute("href"),
+      "https://github.com/Yuan-ManX/ComfyUI-Agent",
+    )
     await page.evaluate(() => scrollTo(0, 0))
     await fit()
     await view(320, 690)

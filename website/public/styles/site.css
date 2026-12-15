@@ -8,7 +8,7 @@
   --blue: #71bbff;
   --line: #ffffff26;
   --muted: #a0a0a4;
-  --header: 116px;
+  --header: 70px;
   font:
     16px -apple-system,
     BlinkMacSystemFont,
@@ -76,31 +76,6 @@ header {
   z-index: 9;
   background: #000;
 }
-.announcement {
-  display: flex;
-  height: 46px;
-  font-size: 14px;
-  letter-spacing: -0.012em;
-  background:
-    radial-gradient(ellipse 40% 154% at 50% 125%, #4d99c996, #17355266 65%, transparent),
-    linear-gradient(#000 10%, #060c14 60%, #192937);
-  box-shadow: inset 0 -1px #b0dff82b;
-  gap: 6px;
-}
-.announcement b {
-  font-weight: 520;
-}
-.announcement svg {
-  width: 15px;
-  transition: transform 0.25s;
-}
-.announcement:hover svg {
-  transform: translateX(4px);
-}
-.solid .announcement {
-  background: #000;
-  box-shadow: none;
-}
 .solid .bar {
   border-bottom: 1px solid #ffffff10;
 }
@@ -108,10 +83,8 @@ header {
 nav,
 .actions,
 .language,
-.signature,
 .slide-tabs,
 .meter,
-.strip,
 .examples {
   display: flex;
   align-items: center;
@@ -204,9 +177,6 @@ nav a[aria-current],
 .menu {
   display: none;
 }
-.repository svg {
-  width: 18px;
-}
 .btn {
   padding: 0 23px;
   min-height: 50px;
@@ -265,17 +235,10 @@ h1 {
   letter-spacing: -0.043em;
   margin: 20px auto 0;
 }
-.headline {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.23em;
-  margin-top: 0.13em;
-}
-.headline span:empty {
-  display: none;
-}
 #changing {
+  display: block;
+  width: fit-content;
+  margin: 0.15em auto 0;
   padding: 0.17em 0.51em 0.21em;
   border-radius: 2em;
   background:
@@ -658,34 +621,6 @@ h1 {
   color: white;
   background: #222;
 }
-.collection {
-  margin: 100px auto 10px;
-  color: #aaa;
-  max-width: 1530px;
-  font-size: 18px;
-}
-.strip {
-  overflow-x: auto;
-  gap: 28px;
-  padding: 28px 6% 10px;
-  scrollbar-width: none;
-  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
-}
-.strip button {
-  flex: 1 0 92px;
-  flex-direction: column;
-  color: #eee;
-  font-size: 14px;
-}
-.strip button:hover {
-  transform: translateY(-4px);
-}
-.strip .print {
-  height: 60px;
-  width: 60px;
-  border-radius: 50%;
-  margin-bottom: 5px;
-}
 footer {
   padding: 52px 0 28px;
 }
@@ -715,10 +650,6 @@ footer .wrap {
   text-align: left;
 }
 @media (max-width: 1130px) {
-  .repository {
-    font-size: 0;
-    gap: 0;
-  }
   .actions {
     gap: 16px;
   }
@@ -729,7 +660,7 @@ footer .wrap {
 }
 @media (max-width: 980px) {
   :root {
-    --header: 104px;
+    --header: 58px;
   }
   .menu {
     display: flex;
@@ -798,12 +729,6 @@ footer .wrap {
   .bar {
     gap: 10px;
   }
-  .announcement {
-    font-size: 12px;
-    gap: 4px;
-  }
-  .announcement span,
-  .repository,
   .language svg,
   .launch svg {
     display: none;
@@ -835,11 +760,6 @@ footer .wrap {
     line-height: 1.12;
     letter-spacing: -0.04em;
   }
-  .headline {
-    flex-direction: column;
-    gap: 0.2em;
-    margin-top: 0.18em;
-  }
   #changing {
     padding: 0.19em 0.54em 0.25em;
   }
@@ -847,7 +767,6 @@ footer .wrap {
     font-size: 16px;
     line-height: 1.48;
     margin: 15px auto 0;
-    text-wrap: pretty;
   }
   #builder {
     width: 100%;
@@ -938,21 +857,6 @@ footer .wrap {
   }
   #toggle svg {
     width: 15px;
-  }
-  .collection {
-    margin-top: 65px;
-    font-size: 15px;
-  }
-  .strip {
-    padding-top: 19px;
-    gap: 9px;
-  }
-  .strip button {
-    font-size: 12px;
-  }
-  .strip .print {
-    width: 50px;
-    height: 50px;
   }
   footer .wrap {
     font-size: 13px;
