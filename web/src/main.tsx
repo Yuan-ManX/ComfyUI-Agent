@@ -2,14 +2,14 @@ import { createRoot } from "react-dom/client"
 import { lazy, Suspense, useState, useEffect, useRef } from "react"
 import Markdown from "react-markdown"
 import {
-  BookOpen,
-  ArrowUpRight,
-  Ratio,
-  FlaskConical,
+  BotMessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LayoutGrid,
+  Blocks,
   Check,
   ChevronRight,
   CircleHelp,
-  Database,
   Download,
   ScanSearch,
   Copy,
@@ -26,12 +26,10 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Settings2,
   Settings,
   SquarePen,
   Trash2,
   Workflow,
-  X,
 } from "lucide-react"
 import {
   activeJob,
@@ -44,28 +42,18 @@ import {
 } from "../../shared/types"
 import { api, download, stream, errorText, token } from "./api"
 import { Modal, Empty } from "./ui"
-import { ideas } from "./ideas"
+import { ideas, type Idea } from "./ideas"
 import { Inspiration } from "./home"
 import { Composer, ratios } from "./composer"
 import { JobList } from "./jobs"
 import "./style.css"
 import "./split.css"
-import { build } from "../../agent/workflow"
+import { Starter, starterFor, initialIdea } from "./starter"
 import { Native } from "./native"
-const sample: Session = {
-  id: "sample",
-  title: "星际旅人",
-  revision: 0,
-  updated: 0,
-  messages: [],
-  graph: build(
-    "Astronaut in a reflective helmet, distant planets, cinematic light, intricate details, deep space",
-    { mode: "agent", seed: 26719, steps: 30, width: 1280, height: 720 },
-  ),
-}
 const Canvas = lazy(() => import("./canvas"))
 const emptyOptions: Options = { mode: "agent" }
 const mobile = () => window.innerWidth <= 800
+const docked = window.matchMedia("(min-width: 520px)")
 // Only known catalog entries can prefill a new draft. Never auto-send a deep link.
 const params = new URLSearchParams(location.hash.slice(1))
 const preset = ideas.find((item) => item.id === params.get("idea"))
@@ -75,7 +63,7 @@ const size = Object.hasOwn(ratios, shape)
   : ratios[preset?.tile === undefined ? "16:9" : "3:2"]
 const stepsFromLink = Number(params.get("steps"))
 function App() {
-  const [side, toggle] = useState(false)
+  const [side, toggle] = useState(() => docked.matches)
   const [panel, show] = useState("")
   const [text, setText] = useState(preset?.prompt || "")
   const [items, setItems] = useState<Summary[]>([])
@@ -119,7 +107,36 @@ function App() {
   const [wide, expand] = useState(false)
   const [native, setNative] = useState(false)
   const [opened, loadNative] = useState(false)
-  const model = chat?.revision ? chat : sample
+  const [starter, setStarter] = useState(() =>
+    starterFor(
+      preset ?? initialIdea,
+      preset ? size : undefined,
+      [20, 30, 40, 50].includes(stepsFromLink) ? stepsFromLink : 30,
+    ),
+  )
+  const model = chat?.revision ? chat : starter.workflow
+  function selectExample(idea: Idea) {
+    if (!welcome) return choose(idea.prompt)
+    if (dirty) {
+      close()
+      return notify("请先保存或放弃画布修改")
+    }
+    const next = starterFor(idea)
+    setStarter(next)
+    setOptions({
+      ...options,
+      mode: "agent",
+      seed: idea.seed,
+      steps: 30,
+      width: next.width,
+      height: next.height,
+    })
+    setText(idea.prompt)
+    expand(false)
+    setNative(false)
+    close()
+    requestAnimationFrame(focusPrompt)
+  }
   const output = current.find((j) => j.revision === model.revision && j.assets.length)
   function goCanvas() {
     close()
@@ -170,9 +187,8 @@ function App() {
   }
   useEffect(() => {
     const onLogin = () => setLogin(true)
-    const screen = window.matchMedia("(max-width:800px)")
-    const resize = () => toggle(false)
-    screen.addEventListener("change", resize)
+    const resize = () => toggle(docked.matches)
+    docked.addEventListener("change", resize)
     if (preset) history.replaceState(null, "", location.pathname + location.search)
     window.addEventListener("login", onLogin)
     refresh().catch(fail)
@@ -184,7 +200,7 @@ function App() {
     }, 25000)
     return () => {
       clearInterval(timer)
-      screen.removeEventListener("change", resize)
+      docked.removeEventListener("change", resize)
       window.removeEventListener("login", onLogin)
     }
   }, [login])
@@ -208,7 +224,7 @@ function App() {
           reset()
         }
       }
-      if (!panel && mobile() && e.key === "Escape") toggle(false)
+      if (!panel && !docked.matches && e.key === "Escape") toggle(false)
     }
     window.addEventListener("keydown", keys)
     return () => window.removeEventListener("keydown", keys)
@@ -216,7 +232,7 @@ function App() {
   function openPanel(name: string) {
     query("")
     show(name)
-    toggle(false)
+    if (!docked.matches) toggle(false)
     if (name === "模型与节点" || name === "设置") checkStatus()
     if (["任务队列", "作品库"].includes(name)) api<Job[]>("/jobs").then(setJobs).catch(fail)
   }
@@ -243,17 +259,18 @@ function App() {
     if (busy) return notify("请先等待当前操作完成或停止生成")
     if (dirty) {
       close()
-      toggle(false)
+      if (!docked.matches) toggle(false)
       return notify("请先保存或放弃画布修改")
     }
     expand(false)
     setNative(false)
     seq.current++
     setChat(value)
+    setStarter(starterFor(initialIdea))
     setText("")
     setOptions(emptyOptions)
     close()
-    toggle(false)
+    if (!docked.matches) toggle(false)
     if (!value && !mobile()) requestAnimationFrame(() => focusPrompt())
   }
   async function open(id: string, canvas = false) {
@@ -303,7 +320,7 @@ function App() {
           /^(改成|修改|调整|检查|诊断|解释|步数|种子|设置|提示词|负向|正向|采样|\/(check|set|connect|remove|add)\b)/.test(
             prompt,
           ))
-          ? sample.graph
+          ? starter.workflow.graph
           : undefined
       const result = await stream(
         s.id,
@@ -395,30 +412,31 @@ function App() {
   )
   const art = panel === "作品库"
   const nav = [
-    { name: "搜索对话", icon: Search, extra: <kbd aria-hidden="true">⌘ K</kbd> },
     { name: "工作流库", icon: Layers3 },
     { name: "作品库", icon: Images },
     {
       name: "任务队列",
+      short: "队列",
       icon: ListChecks,
       extra: active.length ? <small>{active.length}</small> : null,
     },
+    { name: "模型与节点", icon: Blocks, short: "模型" },
+    { name: "创作灵感", icon: LayoutGrid, short: "灵感" },
   ]
   return (
     <div className={"app " + (side ? "expanded" : "")}>
       {side && <div className="shade" onClick={() => toggle(false)} />}
-      <aside>
+      <aside id="sidebar" aria-label="工作区侧栏">
         <div className="brand">
           <img src="/logo.svg?v=azure2" alt="" />
           <span>ComfyUI-Agent</span>
-          <button className="icon mobile" aria-label="收起侧栏" onClick={() => toggle(false)}>
-            <X />
+          <button className="icon" aria-label="收起侧栏" title="收起侧栏" onClick={() => toggle(false)}>
+            <PanelLeftClose />
           </button>
         </div>
         <button className="new" aria-label="新建对话" title="新建对话" onClick={() => reset()}>
           <Plus size={19} />
           <span>新建对话</span>
-          <kbd aria-hidden="true">⇧ ⌘ O</kbd>
         </button>
         <nav>
           {nav.map(({ name, icon: Icon, extra }) => (
@@ -430,8 +448,15 @@ function App() {
           ))}
         </nav>
         <div className="recent">
-          <History size={15} />
           最近对话
+          <button
+            className="icon"
+            aria-label="搜索对话"
+            title="搜索对话"
+            onClick={() => openPanel("搜索对话")}
+          >
+            <Search size={16} />
+          </button>
         </div>
         <div className="history">
           {items.length === 0 && <div className="muted">暂无对话记录</div>}
@@ -458,29 +483,18 @@ function App() {
             <CircleHelp />
             使用指南
           </button>
-          <button onClick={() => openPanel("设置")}>
-            <Settings />
-            设置
-          </button>
         </nav>
-        <button
-          className="profile"
-          aria-label="本地工作区"
-          title="模型与节点"
-          onClick={() => openPanel("模型与节点")}
-        >
-          <span className="avatar">
-            <Database size={18} />
-          </span>
-          <span>
-            本地工作区<small>{status?.model || "本地模式"}</small>
-          </span>
-          <ChevronRight size={15} />
-        </button>
       </aside>
       <main className={"workspace " + (wide ? "wide" : "")}>
         <header className="top">
-          <button className="icon" aria-label="切换侧栏" onClick={() => toggle(!side)}>
+          <button
+            className="icon"
+            aria-label="切换侧栏"
+            aria-controls="sidebar"
+            aria-expanded={side}
+            title="展开侧栏"
+            onClick={() => toggle(true)}
+          >
             <PanelLeft />
           </button>
           <span className="divider" />
@@ -488,21 +502,40 @@ function App() {
             <img src="/logo.svg?v=azure2" width="24" height="24" alt="" />
             ComfyUI-Agent
           </strong>
-          <span className="cut top-title">{chat?.title || "创作工作台"}</span>
+          <span className="compact-title cut">
+            {model.title}
+            {dirty ? " *" : ""}
+          </span>
+          <div className="engine" aria-label="画布模式">
+            <button aria-pressed={!native} onClick={() => setNative(false)}>
+              <Workflow size={16} />
+              工作流
+            </button>
+            <button
+              aria-pressed={native}
+              onClick={() => {
+                if (dirty) return notify("请先保存或放弃画布修改")
+                setNative(true)
+                loadNative(true)
+              }}
+            >
+              原生 ComfyUI
+            </button>
+            <span className="cut" title={model.title}>
+              {model.title} · {model.revision ? "v" + model.revision : "示例"}
+              {dirty ? " *" : ""}
+            </span>
+          </div>
           <div className="spacer" />
-          <button className="status" onClick={() => openPanel("设置")}>
+          <button
+            className="status"
+            aria-label="连接设置"
+            title="连接设置"
+            onClick={() => openPanel("设置")}
+          >
             <i className={online ? "on" : ""} />
             ComfyUI {status ? (online ? "已连接" : "未连接") : "检测中"}
-          </button>
-          {nav.slice(1).map(({ name, icon: Icon, extra }) => (
-            <button key={name} className="shortcut" onClick={() => openPanel(name)}>
-              <Icon size={16} />
-              {name}
-              {extra}
-            </button>
-          ))}
-          <button className="icon" aria-label="设置" onClick={() => openPanel("设置")}>
-            <Settings />
+            <Settings size={16} />
           </button>
           <button
             className="outline"
@@ -510,10 +543,24 @@ function App() {
             title={wide ? "返回对话" : "展开画布"}
             onClick={() => expand(!wide)}
           >
-            <Workflow size={16} />
-            {wide ? "对话" : "画布"}
+            {wide ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            <span>{wide ? "显示 Agent" : "收起 Agent"}</span>
+            <b>{wide ? "对话" : "画布"}</b>
           </button>
         </header>
+        <div className="rail" role="toolbar" aria-label="工作台工具">
+          {nav.map(({ name, icon: Icon, extra, short }) => (
+            <button key={name} aria-label={name} title={name} onClick={() => openPanel(name)}>
+              <Icon />
+              <span>{short ?? name}</span>
+              {extra}
+            </button>
+          ))}
+          <div className="spacer" />
+          <button aria-label="使用指南" title="使用指南" onClick={() => openPanel("使用指南")}>
+            <CircleHelp />
+          </button>
+        </div>
         <div className="studio">
           <div
             role="separator"
@@ -524,7 +571,12 @@ function App() {
             onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
             onPointerMove={(e) => {
               if (e.currentTarget.hasPointerCapture(e.pointerId))
-                e.currentTarget.closest("main")?.style.setProperty("--agent-width", e.clientX + "px")
+                e.currentTarget
+                  .closest("main")
+                  ?.style.setProperty(
+                    "--agent-width",
+                    e.clientX - e.currentTarget.parentElement!.getBoundingClientRect().left + "px",
+                  )
             }}
             onDoubleClick={(e) => e.currentTarget.closest("main")?.style.removeProperty("--agent-width")}
             onKeyDown={(e) => {
@@ -533,14 +585,14 @@ function App() {
                   .closest("main")
                   ?.style.setProperty(
                     "--agent-width",
-                    e.currentTarget.parentElement!.clientWidth +
+                    e.currentTarget.parentElement!.getBoundingClientRect().width +
                       (e.key === "ArrowLeft" ? -24 : 24) +
                       "px",
                   )
             }}
           />
           <div className="agent-bar">
-            <img src="/logo.svg?v=azure2" width="21" alt="" />
+            <BotMessageSquare size={19} />
             <b>Agent</b>
             <small className="cut">{status?.model || "本地模式"}</small>
             <div className="spacer" />
@@ -556,48 +608,15 @@ function App() {
               <SquarePen />
             </button>
           </div>
-          {native && (
-            <div className="notice">
-              Agent 使用已保存版本。编辑原生画布后，请先读取到 Agent。对话修改完成后可发送到原生画布。
-            </div>
-          )}
+          {native && <div className="notice">在原生画布上修改后，先点「读取到 Agent」再继续对话。</div>}
           {welcome ? (
-            <div className="greeting">
-              <h2>星际旅人</h2>
-              <p>文生图示例 · 7 个节点 · 1280 × 720</p>
-              <button onClick={() => choose("改成 768×1024 竖构图，30 步")}>
-                <Ratio />
-                改为竖图 · 768 × 1024
-                <ArrowUpRight />
-              </button>
-              <button onClick={() => void send(true)}>
-                <ScanSearch />
-                检查工作流
-                <ArrowUpRight />
-              </button>
-              <button onClick={() => choose("/demo")}>
-                <FlaskConical />
-                创建测试图（无需模型）
-                <ArrowUpRight />
-              </button>
-              <div className="ideas-title">
-                创作灵感
-                <button onClick={() => openPanel("创作灵感")}>
-                  查看全部
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-              <div className="thumbnails">
-                {ideas
-                  .filter((i) => ["echo", "dusk", "tide"].includes(i.id))
-                  .map((i) => (
-                    <button key={i.id} onClick={() => choose(i.prompt)}>
-                      <img src={"/" + i.id + ".webp"} style={{ objectPosition: i.focus }} alt="" />
-                      <span>{i.name}</span>
-                    </button>
-                  ))}
-              </div>
-            </div>
+            <Starter
+              sample={starter}
+              select={selectExample}
+              choose={choose}
+              check={() => void send(true)}
+              browse={() => openPanel("创作灵感")}
+            />
           ) : (
             <div className="feed">
               <div className="column">
@@ -656,7 +675,7 @@ function App() {
                       <Workflow />
                       <span>
                         工作流 v{chat.revision}
-                        <small>{Object.keys(chat.graph).length} 个节点 · 点击查看和编辑</small>
+                        <small>{Object.keys(chat.graph).length} 个节点</small>
                       </span>
                       <ChevronRight size={16} />
                     </button>
@@ -689,7 +708,6 @@ function App() {
           )}
           <div className="column dock">
             <Composer
-              welcome={welcome}
               input={input}
               text={text}
               setText={setText}
@@ -706,33 +724,13 @@ function App() {
           </div>
         </div>
         <div className="right-pane">
-          <div className="engine">
-            <button aria-pressed={!native} onClick={() => setNative(false)}>
-              <Workflow size={16} />
-              工作流
-            </button>
-            <button
-              aria-pressed={native}
-              onClick={() => {
-                if (dirty) return notify("请先保存或放弃画布修改")
-                setNative(true)
-                loadNative(true)
-              }}
-            >
-              原生 ComfyUI
-            </button>
-            <span className="cut">
-              {model.title} · {model.revision ? "v" + model.revision : "示例"}
-              {dirty ? " *" : ""}
-            </span>
-          </div>
           <div className="editor" hidden={native}>
             <Suspense fallback={<span className="toast">加载画布中…</span>}>
               <Canvas
                 key={model.id + ":" + model.revision}
                 chat={model}
                 preview={
-                  !model.revision ? { cover: "/orbit.webp" } : output ? { job: output } : undefined
+                  !model.revision ? { cover: starter.idea } : output ? { job: output } : undefined
                 }
                 online={online}
                 save={save}
@@ -858,7 +856,7 @@ function App() {
           {(art || panel === "任务队列") && (
             <JobList jobs={jobs} open={open} cancel={cancel} art={art} />
           )}
-          {panel === "创作灵感" && <Inspiration choose={choose} />}
+          {panel === "创作灵感" && <Inspiration choose={selectExample} />}
           {panel === "确认运行" && chat && (
             <>
               <p>
@@ -889,10 +887,10 @@ function App() {
               <p>
                 {status?.comfy} {status?.device}
               </p>
-              <strong>Agent · {status?.model || "本地模式"}</strong>
+              <strong>对话模型　{status?.model || "本地模式"}</strong>
               <p>
-                在根目录的 .env 中配置 COMFY_URL、LLM_BASE_URL、LLM_MODEL 和
-                LLM_API_KEY，重启服务后生效。密钥只保存在服务端。
+                在项目根目录的 .env 中设置 COMFY_URL。接入对话模型时填写 LLM_BASE_URL、LLM_MODEL 和
+                LLM_API_KEY，重启后生效。
               </p>
               <strong>Checkpoint 模型</strong>
               <p>
@@ -916,10 +914,6 @@ function App() {
                   </div>
                 </>
               )}
-              <button className="secondary" onClick={() => show("使用指南")}>
-                <BookOpen size={15} />
-                配置与使用指南
-              </button>
               {token() && (
                 <button
                   className="secondary"
@@ -935,26 +929,21 @@ function App() {
           )}
           {panel === "使用指南" && (
             <>
-              <h4>01　搭建工作流</h4>
+              <h4>导入与编辑</h4>
               <p>
-                选择一张灵感图填入描述，按 Enter 发送，Shift + Enter 换行。用加号导入 API 格式
-                JSON，或上传图片到 ComfyUI 进行图生图。
+                使用输入框内的图片图标上传图片，或用文件图标导入 API
+                格式的工作流。点击节点编辑参数，拖动端口连线。保存后可在「版本」中恢复。
               </p>
-              <h4>02　调整与排错</h4>
+              <h4>对话与诊断</h4>
               <p>
-                本地模式可以输入「调整为 768×1024，30
-                步」「提示词改为星空下的湖泊」「检查工作流」。配置支持工具调用的模型后可自由对话。点击节点编辑参数，拖动端口连线。在「版本」里恢复草稿。原生画布的修改请先读取到
-                Agent。
+                本地模式支持「调整为 768×1024，30
+                步」等指令。只想排查错误时，点击输入框内的「诊断」开启只读模式。
               </p>
-              <h4>03　运行与查看</h4>
+              <h4>运行与结果</h4>
               <p>
-                输入 /demo 可测试无需权重的纯色工作流。扩散生成请启动 ComfyUI 并选择兼容的
-                Checkpoint，确认提交。任务队列会同步运行状态，作品库展示输出文件。灵感图仅为示例。
+                连接 ComfyUI 后，选择模型并确认运行。在「任务队列」查看进度，在「作品库」查看结果。输入
+                /demo 可创建无需模型的测试工作流。
               </p>
-              <button className="secondary" onClick={() => openPanel("设置")}>
-                <Settings2 size={16} />
-                连接设置
-              </button>
             </>
           )}
         </Modal>

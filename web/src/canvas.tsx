@@ -4,7 +4,9 @@ import {
   applyNodeChanges,
   type ReactFlowInstance,
   Background,
-  Controls,
+  Panel,
+  useReactFlow,
+  useViewport,
   MiniMap,
   BaseEdge,
   type EdgeProps,
@@ -13,6 +15,10 @@ import {
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import {
+  Maximize,
+  Minus,
+  Map as MapIcon,
+  LayoutDashboard,
   Undo2,
   Redo2,
   Plus,
@@ -30,7 +36,49 @@ import { type Graph, type Session, type Version } from "../../shared/types"
 import { api, download, errorText } from "./api"
 import { NodeEditor, type Definition } from "./node-editor"
 import { layout } from "./layout"
-import { nodeTypes, type Preview } from "./graph-node"
+import { nodeTitle, nodeTypes, type Preview } from "./graph-node"
+function ViewControls() {
+  const { zoom } = useViewport()
+  const api = useReactFlow()
+  const [map, show] = useState(true)
+  return (
+    <>
+      {map && <MiniMap pannable zoomable nodeColor="#787f8d" maskColor="#0c0d10b8" />}
+      <Panel position="bottom-left" className="zoom-bar">
+        <button aria-label="缩小" title="缩小" onClick={() => void api.zoomOut({ duration: 160 })}>
+          <Minus />
+        </button>
+        <button
+          aria-label="重置缩放"
+          title="重置缩放"
+          onClick={() => void api.zoomTo(1, { duration: 180 })}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button aria-label="放大" title="放大" onClick={() => void api.zoomIn({ duration: 160 })}>
+          <Plus />
+        </button>
+        <span className="divider" />
+        <button
+          aria-label="适应画布"
+          title="适应画布"
+          onClick={() => void api.fitView({ padding: 0.12, duration: 200 })}
+        >
+          <Maximize />
+        </button>
+        <button
+          className="map-switch"
+          aria-label="小地图"
+          title="小地图"
+          aria-pressed={map}
+          onClick={() => show(!map)}
+        >
+          <MapIcon />
+        </button>
+      </Panel>
+    </>
+  )
+}
 const edgeTypes = {
   bridge: ({ sourceX: x, sourceY: y, targetX: u, targetY: v, style }: EdgeProps) => (
     <BaseEdge
@@ -63,9 +111,12 @@ export default function Canvas({
   online: boolean
 }) {
   const positionKey = "layout:" + chat.id
+  const [compact, setCompact] = useState(false)
+  const manuallyPlaced = useRef(false)
   const [layoutState, updateLayout] = useState<Node[]>(() => {
     try {
       const positions = JSON.parse(sessionStorage.getItem(positionKey) || "{}")
+      manuallyPlaced.current = Object.keys(positions).length > 0
       return layout(chat.graph).nodes.map((n) => {
         const pos = positions[n.id]
         return Number.isFinite(pos?.x) && Number.isFinite(pos?.y) ? { ...n, position: pos } : n
@@ -75,6 +126,7 @@ export default function Canvas({
     }
   })
   function remember(removed = false) {
+    manuallyPlaced.current = !removed
     try {
       if (removed) sessionStorage.removeItem(positionKey)
       else
@@ -107,7 +159,7 @@ export default function Canvas({
       Object.keys(g).length !== Object.keys(graph).length ||
       Object.keys(g).some((id) => !Object.hasOwn(graph, id))
     ) {
-      updateLayout(layout(g).nodes)
+      updateLayout(layout(g, undefined, undefined, compact).nodes)
     }
     setGraph(g)
     setIssues("")
@@ -116,7 +168,8 @@ export default function Canvas({
     const next = (back ? undo : redo).current.pop()
     if (!next) return
     ;(back ? redo : undo).current.push(graph)
-    if (Object.keys(next).length !== Object.keys(graph).length) updateLayout(layout(next).nodes)
+    if (Object.keys(next).length !== Object.keys(graph).length)
+      updateLayout(layout(next, undefined, undefined, compact).nodes)
     setGraph(next)
     setIssues("")
     if (!Object.hasOwn(next, selected)) select(Object.keys(next)[0])
@@ -137,8 +190,8 @@ export default function Canvas({
   const dirty = draft !== json(chat.graph)
   useEffect(() => onDirty(dirty || saving), [dirty, saving, onDirty])
   const flow = useMemo(
-    () => layout(graph, dirty ? undefined : preview, defs),
-    [graph, preview?.job, preview?.cover, dirty, defs],
+    () => layout(graph, dirty ? undefined : preview, defs, compact),
+    [graph, preview?.job, preview?.cover, dirty, defs, compact],
   )
   // The canvas and inspector share in-flight requests for this workflow.
   const loadDefinition = useMemo(() => {
@@ -184,6 +237,12 @@ export default function Canvas({
     if (!el) return
     let timer = 0
     const observer = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return
+      const narrow = el.clientWidth < el.clientHeight * 0.94
+      if (!manuallyPlaced.current && narrow !== compact) {
+        setCompact(narrow)
+        updateLayout([])
+      }
       clearTimeout(timer)
       timer = window.setTimeout(() => void viewport.current?.fitView({ padding: 0.12 }), 90)
     })
@@ -192,7 +251,7 @@ export default function Canvas({
       clearTimeout(timer)
       observer.disconnect()
     }
-  }, [tab])
+  }, [tab, compact])
 
   const nodes = useMemo(() => {
     const previous = new Map(layoutState.map((n) => [n.id, n]))
@@ -282,6 +341,7 @@ export default function Canvas({
           <button
             key={String(name)}
             className={tab === name ? "selected" : ""}
+            aria-pressed={tab === name}
             onClick={() => changeTab(String(name))}
           >
             <Icon size={16} />
@@ -332,76 +392,78 @@ export default function Canvas({
           </>
         ) : (
           <button className="primary" onClick={run}>
-            <Play size={15} />
+            <Play size={15} fill="currentColor" />
             运行工作流
           </button>
         )}
       </div>
       {tab === "画布" && (
         <div className="graph-nav">
-          <button
-            disabled={!undo.current.length}
-            aria-label="撤销"
-            title="撤销"
-            onClick={() => travel(true)}
-          >
-            <Undo2 size={15} />
-          </button>
-          <button
-            disabled={!redo.current.length}
-            aria-label="重做"
-            title="重做"
-            onClick={() => travel(false)}
-          >
-            <Redo2 size={15} />
-          </button>
-          <span>
-            {flow.nodes.length} 个节点 · {flow.edges.length} 条连线
-          </span>
-          <select
-            value={selected || ""}
-            aria-label="定位节点"
-            onChange={(e) => {
-              const id = e.currentTarget.value
-              select(id)
-              void viewport.current?.fitView({ nodes: [{ id }], maxZoom: 1.25, duration: 250 })
-            }}
-          >
-            {Object.entries(graph).map(([id, n]) => (
-              <option key={id} value={id}>
-                #{id} · {n._meta?.title || n.class_type}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => {
-              updateLayout(flow.nodes)
-              remember(true)
-              requestAnimationFrame(() => void viewport.current?.fitView({ padding: 0.12 }))
-            }}
-          >
-            整理布局
-          </button>
-          <div className="spacer" />
-          <button
-            onClick={() => {
-              add(true)
-              inspect(true)
-            }}
-          >
-            <Plus size={14} />
-            添加节点
-          </button>
-          <button
-            aria-label="节点参数"
-            title="节点参数"
-            onClick={() => {
-              add(false)
-              inspect(!editing)
-            }}
-          >
-            <SlidersHorizontal size={15} />
-          </button>
+          <div className="tool-group">
+            <button
+              disabled={!undo.current.length}
+              aria-label="撤销"
+              title="撤销"
+              onClick={() => travel(true)}
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              disabled={!redo.current.length}
+              aria-label="重做"
+              title="重做"
+              onClick={() => travel(false)}
+            >
+              <Redo2 size={15} />
+            </button>
+            <i className="divider" />
+            <select
+              value={selected || ""}
+              aria-label="定位节点"
+              onChange={(e) => {
+                const id = e.currentTarget.value
+                select(id)
+                void viewport.current?.fitView({ nodes: [{ id }], maxZoom: 1.25, duration: 250 })
+              }}
+            >
+              {Object.entries(graph).map(([id, n]) => (
+                <option key={id} value={id}>
+                  #{id} · {nodeTitle(n)}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => {
+                updateLayout(flow.nodes)
+                remember(true)
+                requestAnimationFrame(() => void viewport.current?.fitView({ padding: 0.12 }))
+              }}
+            >
+              <LayoutDashboard size={14} />
+              整理布局
+            </button>
+          </div>
+          <div className="tool-group">
+            <button
+              onClick={() => {
+                add(true)
+                inspect(true)
+              }}
+            >
+              <Plus size={14} />
+              添加节点
+            </button>
+            <button
+              aria-label="节点参数"
+              title="节点参数"
+              onClick={() => {
+                add(false)
+                inspect(!editing)
+              }}
+            >
+              <SlidersHorizontal size={15} />
+            </button>
+          </div>
         </div>
       )}
       {issues && (
@@ -446,7 +508,15 @@ export default function Canvas({
           spellCheck={false}
         />
       ) : (
-        <div className="flow">
+        <div
+          className="flow"
+          onDoubleClick={(event) => {
+            if ((event.target as Element).classList.contains("react-flow__pane")) {
+              add(true)
+              inspect(true)
+            }
+          }}
+        >
           {ready && (
             <ReactFlow<Node, Edge>
               key={JSON.stringify(Object.keys(graph))}
@@ -492,6 +562,7 @@ export default function Canvas({
                   },
                 }
               })}
+              zoomOnDoubleClick={false}
               nodesConnectable
               nodesDraggable
               deleteKeyCode={null}
@@ -501,9 +572,11 @@ export default function Canvas({
                 inspect(true)
               }}
             >
-              <Background gap={19} size={1.25} color="#444448" />
-              <MiniMap pannable zoomable nodeColor="#727783" maskColor="#10101299" />
-              <Controls showInteractive={false} />
+              <Background gap={22} size={1.35} color="#45474b" />
+              <ViewControls />
+              <Panel position="bottom-center" className="graph-stats">
+                {flow.nodes.length} 个节点 · {flow.edges.length} 条连线
+              </Panel>
             </ReactFlow>
           )}
           {editing && (

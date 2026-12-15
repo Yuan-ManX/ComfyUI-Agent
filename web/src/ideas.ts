@@ -100,3 +100,5 @@ export const ideas = [
     prompt: "红色列车驶进夏日的山谷，蓝天下白云高耸，铁轨旁开满黄色小花，手绘动画场景。",
   },
 ]
+
+export type Idea = (typeof ideas)[number]

@@ -11,6 +11,15 @@ const standard: Record<string, [number, number]> = {
   "6": [922, 10],
   "7": [922, 200],
 }
+const portrait: Record<string, [number, number]> = {
+  "1": [0, 12],
+  "2": [320, 0],
+  "3": [320, 220],
+  "4": [0, 222],
+  "5": [0, 452],
+  "6": [320, 453],
+  "7": [320, 599],
+}
 const basic = [
   "CheckpointLoaderSimple",
   "CLIPTextEncode",
@@ -24,6 +33,7 @@ export function layout(
   graph: Graph,
   preview?: Preview,
   definitions?: ReadonlyMap<string, { output?: string[] }>,
+  compact = false,
 ) {
   const nodes: Node[] = [],
     edges: Edge[] = []
@@ -64,7 +74,7 @@ export function layout(
         sourceHandle: String(slot),
         targetHandle: key,
         style: { stroke: portColor(links[key]), strokeWidth: 2.3 },
-        ...(template && src === "1" && id === "6" ? { type: "bridge" } : {}),
+        ...(template && !compact && src === "1" && id === "6" ? { type: "bridge" } : {}),
       })
     }
     const height =
@@ -72,7 +82,7 @@ export function layout(
       Math.max(ports.get(id)!.length, Object.keys(links).length) * 26 +
       Math.min(9, Object.keys(n.inputs).length) * 31 +
       (n.inputs.text ? 90 : 0)
-    const [left, top] = template ? standard[id] : [x * 321, rows[x] || 0]
+    const [left, top] = template ? (compact ? portrait : standard)[id] : [x * 321, rows[x] || 0]
     rows[x] = top + height
     nodes.push({
       id,

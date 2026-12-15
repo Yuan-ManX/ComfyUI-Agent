@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { ArrowUpRight, Heart, RefreshCw, ChevronUp, ChevronDown } from "lucide-react"
-import { ideas } from "./ideas"
+import { ideas, type Idea } from "./ideas"
 
 const filters = ["推荐", ...new Set(ideas.map((item) => item.category)), "收藏"]
 const key = "comfyui-agent:favorite-scenes"
@@ -12,7 +12,7 @@ function saved() {
     return new Set<string>()
   }
 }
-export function Inspiration({ choose }: { choose: (prompt: string) => void }) {
+export function Inspiration({ choose }: { choose: (idea: Idea) => void }) {
   const [favorites, save] = useState(saved)
   const [filter, filterBy] = useState("推荐")
   const [group, set] = useState(0)
@@ -37,7 +37,6 @@ export function Inspiration({ choose }: { choose: (prompt: string) => void }) {
   return (
     <section className="inspiration">
       <div className="section-title">
-        <strong>创作灵感</strong>
         <div className="filters">
           {filters.map((name) => (
             <button key={name} aria-pressed={name === filter} onClick={() => filterBy(name)}>
@@ -62,9 +61,10 @@ export function Inspiration({ choose }: { choose: (prompt: string) => void }) {
           </>
         )}
       </div>
-      {!visible.length && <p className="empty-likes">点击灵感卡片上的爱心，收藏喜欢的场景。</p>}
+      {!visible.length && <p className="empty-likes">暂无收藏</p>}
       <div className="cards" key={filter + group + all}>
-        {visible.map(({ id, name, prompt, tile, focus }) => {
+        {visible.map((idea) => {
+          const { id, name, prompt, tile, focus } = idea
           const asset = tile === undefined ? id : tile > 3 ? "gallery2" : "gallery"
           const pos =
             tile === undefined
@@ -72,7 +72,7 @@ export function Inspiration({ choose }: { choose: (prompt: string) => void }) {
               : (tile % 2 ? "99.5%" : "0.5%") + " " + (tile % 4 >= 2 ? "99.5%" : "0.5%")
           return (
             <div className="scene-card" key={id}>
-              <button className="idea" onClick={() => choose(prompt)} title={prompt}>
+              <button className="idea" onClick={() => choose(idea)} title={prompt}>
                 <div
                   className={tile === undefined ? "cover scene" : "cover"}
                   style={{ backgroundImage: "url(/" + asset + ".webp)", backgroundPosition: pos }}
