@@ -95,14 +95,3 @@ npm start
 工作台将对话、工作流版本和任务记录保存在 SQLite 中。上传的图片和生成结果由 ComfyUI 保存。启用大模型后，服务商会收到相关对话和工具返回的结果，其中可能包含工作流数据。
 
 </details>
-
-## 本地开发
-
-| 项目 | 本地运行 | 检查 |
-| --- | --- | --- |
-| [Agent](agent) · [API](api) · [工作台](web) | 在项目根目录运行 `npm run dev` | `npm run check` |
-| [官网](website) | 在 `website/` 中运行 `npm ci && npm start` | 在 `website/` 中运行 `npm test` |
-
-[官网演示](http://localhost:5000)支持五种语言和 12 个示例场景，在浏览器中运行。实际出图需在工作台连接 ComfyUI。[GitHub Pages 发布流程](.github/workflows/deploy-website.yml)只上传 `website/public/`。
-
-[问题反馈](https://github.com/Yuan-ManX/ComfyUI-Agent/issues)　/　[GPL-3.0 许可证](LICENSE)

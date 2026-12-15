@@ -95,14 +95,3 @@ Export the workflow from ComfyUI in **API JSON** format. Keep the original edito
 The studio stores conversations, revisions and job records in SQLite. ComfyUI stores uploaded and rendered images. If you enable a language model, its provider receives relevant messages and tool results, which may include workflow data.
 
 </details>
-
-## Development
-
-| Project | Run locally | Verify |
-| --- | --- | --- |
-| [Agent](agent) · [API](api) · [Studio](web) | `npm run dev` from the repository root | `npm run check` |
-| [Website](website) | `npm ci && npm start` in `website/` | `npm test` in `website/` |
-
-The [browser demo](http://localhost:5000) offers 12 sample scenes in five languages. Connect the studio to ComfyUI to render your own images. [GitHub Pages](.github/workflows/deploy-website.yml) publishes only `website/public/`.
-
-[Report an issue](https://github.com/Yuan-ManX/ComfyUI-Agent/issues)　/　[GPL-3.0 license](LICENSE)
