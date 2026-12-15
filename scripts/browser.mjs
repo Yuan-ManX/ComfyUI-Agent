@@ -25,7 +25,10 @@ try {
     await page.waitForTimeout(350)
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
+  // Keep the screenshots free of conversation titles from the local workspace.
+  await page.route("**/api/sessions", (route) => route.fulfill({ json: [] }), { times: 1 })
   await page.goto("http://127.0.0.1:4000/", { waitUntil: "networkidle" })
+  assert.equal(await page.title(), "ComfyUI-Agent")
   const icons = await page
     .locator('link[rel="icon"],link[rel="apple-touch-icon"]')
     .evaluateAll((links) => links.map((link) => link.href))
@@ -41,14 +44,63 @@ try {
       .first()
       .evaluate((img) => img.complete && img.naturalWidth > 0),
   )
+  const sidebar = page.locator("aside")
+  const checkDocked = async () => {
+    assert(await sidebar.isVisible())
+    assert(await page.locator(".rail").isHidden())
+    assert(await page.locator(".wordmark").isHidden())
+    assert(await page.locator(".shade").isHidden())
+    const side = await sidebar.boundingBox()
+    assert(side.x + side.width <= (await page.locator("main").boundingBox()).x)
+    assert(await sidebar.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  }
+  await checkDocked()
+  assert.equal(await page.locator(".history button").count(), 0)
   await shot("home")
+  await click("搜索对话")
+  await click("关闭")
+  await checkDocked()
+  const studio = page.locator(".studio")
+  const studioWidth = async () => (await studio.boundingBox()).width
+  const before = await studioWidth()
+  const splitter = page.getByRole("separator", { name: "调整 Agent 宽度" })
+  await splitter.press("ArrowRight")
+  assert.equal(await studioWidth(), before + 24)
+  await splitter.dblclick()
+  assert.equal(await studioWidth(), before)
+  await click("小地图")
+  assert.equal(await page.locator(".react-flow__minimap").count(), 0)
+  await click("小地图")
+  await click("放大")
+  await page.waitForTimeout(240)
+  await click("适应画布")
+  await click("落日行星")
+  await page.locator(".sample-card h2").filter({ hasText: "落日行星" }).waitFor()
+  await click("JSON")
+  const selected = JSON.parse(await page.getByLabel("工作流 JSON").inputValue())
+  assert.equal(selected[5].inputs.seed, 59128)
+  assert.equal(selected[2].inputs.text, await page.getByLabel("创作描述").inputValue())
+  await click("画布")
+  await click("新建对话")
+  await page.locator(".react-flow__node").first().waitFor()
+  await checkDocked()
   await view(390, 844)
-  if (await page.locator(".shade").isVisible())
-    await page.locator(".shade").click({ position: { x: 365, y: 200 } })
   await shot("mobile")
+  await click("切换侧栏")
+  assert(await page.locator(".shade").isVisible())
+  await page.keyboard.press("Escape")
+  assert(await sidebar.isHidden())
   await click("工作流画布")
   await page.locator(".react-flow__node").first().waitFor()
   await shot("smallgraph")
+  const bounds = await page.locator(".react-flow__nodes").evaluate((el) => {
+    const nodes = [...el.children].map((n) => n.getBoundingClientRect())
+    return {
+      w: Math.max(...nodes.map((n) => n.right)) - Math.min(...nodes.map((n) => n.left)),
+      h: Math.max(...nodes.map((n) => n.bottom)) - Math.min(...nodes.map((n) => n.top)),
+    }
+  })
+  assert(bounds.h > bounds.w, "Expected a portrait node layout")
   assert(
     await page
       .locator(".canvas-bar")
@@ -56,14 +108,48 @@ try {
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   )
   await click("返回对话")
-  await click("只读诊断")
-  assert.equal(await page.locator(".mode").textContent(), "诊断")
-  await click("只读诊断")
+  for (const [name, accept] of [
+    ["上传图片", "image/png,image/webp,image/jpeg"],
+    ["导入工作流", ".json"],
+  ]) {
+    const fileChooser = page.waitForEvent("filechooser")
+    await page.locator(".compose").getByRole("button", { name, exact: true }).click()
+    assert.equal(await (await fileChooser).element().getAttribute("accept"), accept)
+  }
+  const mode = page.locator(".compose").getByRole("button", { name: "只读诊断", exact: true })
+  await mode.click()
+  assert.equal(await mode.getAttribute("aria-pressed"), "true")
+  assert(await page.locator(".tools .choice").isHidden())
+  await mode.click()
+  assert.equal(await mode.getAttribute("aria-pressed"), "false")
+  await click("连接设置")
+  await click("关闭")
   await view(320, 690)
   assert(await page.locator(".tools").evaluate((el) => el.scrollWidth <= el.clientWidth))
-  await view(1024, 768)
-  await view(1440, 900)
-  if (!(await page.locator("aside").isVisible())) await click("切换侧栏")
+  for (const width of [520, 801, 960, 1024, 1280, 1440]) {
+    await view(width, width === 1440 ? 900 : 768)
+    await checkDocked()
+    if (width > 800) {
+      for (const key of [".canvas-bar", ".graph-nav"]) {
+        assert(
+          await page
+            .locator(key)
+            .first()
+            .evaluate((el) => el.scrollWidth <= el.clientWidth),
+          key + " " + width,
+        )
+      }
+    }
+    assert(
+      await page.locator(".tools").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      String(width),
+    )
+    assert(await page.locator(".top").evaluate((el) => el.scrollWidth <= el.clientWidth), String(width))
+  }
+  await click("收起侧栏")
+  assert(await page.locator(".rail").isVisible())
+  await click("切换侧栏")
+  await checkDocked()
   await click("收起侧栏")
   await click("查看全部")
   await click("收藏霓虹回声")
@@ -80,6 +166,9 @@ try {
   await click("电影感人像")
   const input = page.getByLabel("创作描述")
   assert((await input.inputValue()).includes("橙色冲锋衣"))
+  assert.equal(await page.locator(".sample-card h2").textContent(), "电影感人像")
+  await page.locator(".cover-preview svg.idea-image").waitFor()
+  await shot("tile")
   if (process.argv.includes("--preview")) process.exitCode = errors.length ? 1 : 0
   else {
     const initial = await page.request.get("http://127.0.0.1:4000/api/status")
