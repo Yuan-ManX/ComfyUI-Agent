@@ -1,17 +1,16 @@
 import { mountGraph } from "./motion.js"
-import { works as originals, draft, sizes, featured, artworkUrl } from "./works.js"
+import { works as originals, sizes, featured, artworkUrl } from "./works.js"
 import { locales } from "./locales.js"
 const $ = (s) => document.querySelector(s)
 const all = (s) => [...document.querySelectorAll(s)]
 const icon = (name) => '<svg aria-hidden="true"><use href="./assets/icons.svg#' + name + '"/></svg>'
-const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
 const locale = $("#locale")
 const saved = new URL(location.href).searchParams.get("lang")
 const lang = Object.hasOwn(locales, saved) ? saved : "en"
 const t = locales[lang]
 locale.value = lang
 document.documentElement.lang = lang
-document.title = "ComfyUI-Agent · " + t.eyebrow
+document.title = "ComfyUI-Agent：" + t.eyebrow
 $('meta[name="description"]').content = t.intro
 $(".language span").textContent = lang.split("-")[0].toUpperCase()
 locale.onchange = () => {
@@ -21,7 +20,7 @@ locale.onchange = () => {
   location.replace(url.href)
 }
 all("[data-t]").forEach((el) => (el.textContent = t[el.dataset.t]))
-for (const [i, sel] of [".menu", "#locale", null, null, "#minus", "#fit", "#plus", ".close"].entries()) {
+for (const [i, sel] of [".menu", "#locale", null, null, "#minus", "#fit", "#plus"].entries()) {
   if (sel) {
     $(sel).setAttribute("aria-label", t.controls[i])
     $(sel).title = t.controls[i]
@@ -40,6 +39,7 @@ for (const [q, a] of t.questions) {
 const works = originals.map((w, i) => ({
   ...w,
   name: t.titles[i],
+  caption: t.captions[i],
   category: t.categories[w.category],
 }))
 const header = $("#header")
@@ -69,7 +69,7 @@ document.addEventListener("click", (e) => {
   if (!e.composedPath().includes(menu) && header.classList.contains("open")) setMenu(false)
 })
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || modal.open) return
+  if (e.key !== "Escape") return
   const opened = triggers.find((btn) => btn.getAttribute("aria-expanded") === "true")
   if (opened) {
     reveal()
@@ -96,15 +96,14 @@ function onScroll() {
 window.addEventListener("scroll", onScroll, { passive: true })
 window.addEventListener("resize", onScroll)
 const hero = $(".hero")
-const scenes = featured.map((index, i) => ({ ...works[index], caption: t.captions[i] }))
+const scenes = featured.map((index) => works[index])
 const slides = scenes.map((w, i) => {
   const card = $("#scene-card").content.firstElementChild.cloneNode(true)
   card.setAttribute("aria-label", w.name)
   card.prepend(art(w))
   card.querySelector(".short-prompt").textContent = w.caption
-  card.querySelector(".seed").textContent = w.seed
   card.querySelector(".caption").prepend(w.name)
-  card.onclick = () => (i === slide ? openWork(w) : choose(i))
+  card.onclick = () => (i === slide ? preview(w, w.tile === undefined ? "16:9" : "3:2", 30) : choose(i))
   $(".reel").append(card)
   const tab = document.createElement("button")
   tab.textContent = t.tabs[i]
@@ -132,29 +131,10 @@ $(".reel").ontouchend = (e) => {
   if (Math.abs(dx) > Math.max(45, Math.abs(e.changedTouches[0].clientY - touch.clientY)))
     choose(slide - Math.sign(dx))
 }
-for (const work of works) {
-  const button = document.createElement("button")
-  button.append(art(work), work.name)
-  button.onclick = () => openWork(work)
-  $(".strip").append(button)
-}
 for (const btn of all("[data-art]")) {
   const w = works[Number(btn.dataset.art)]
   btn.setAttribute("aria-label", w.name)
-  btn.onclick = () => {
-    openWork(w)
-    if (btn.classList.contains("aspect-photo")) {
-      $("#ratio").value = "9:16"
-      updateControls()
-    }
-  }
-}
-
-if (local) {
-  $(".launch").href = "http://localhost:4000/"
-  $(".launch span").textContent = t.open
-  $("#remix").hidden = false
-  $("#import-hint").hidden = true
+  btn.onclick = () => preview(w, btn.classList.contains("aspect-photo") ? "9:16" : "16:9", 30)
 }
 const scene = $("#scene"),
   format = $("#format"),
@@ -171,7 +151,7 @@ const examples = scenes.map((w, i) => {
   btn.type = "button"
   btn.append(art(w), w.name)
   btn.onclick = () => {
-    scene.value = w.positive
+    scene.value = w.caption
     cycle(i)
     scene.scrollTop = 0
     reveal()
@@ -221,7 +201,7 @@ function cycle(n) {
 function selectExample() {
   const text = scene.value.trim()
   examples.forEach((btn, i) =>
-    btn.setAttribute("aria-pressed", String(text ? text === scenes[i].positive : slide === i)),
+    btn.setAttribute("aria-pressed", String(text ? text === scenes[i].caption : slide === i)),
   )
 }
 function resizePrompt() {
@@ -240,7 +220,6 @@ function playback() {
   if (!paused && !document.hidden)
     timer = setInterval(() => {
       if (
-        !modal.open &&
         scrollY < hero.offsetHeight &&
         !header.classList.contains("open") &&
         !$("#builder").matches(":focus-within,:hover") &&
@@ -260,8 +239,6 @@ reduced.onchange = () => {
   playback()
 }
 cycle(0)
-const modal = $("#artwork")
-let activeWork = works[0]
 function art(work) {
   const div = document.createElement("div")
   div.className = "print"
@@ -281,73 +258,20 @@ function art(work) {
   }
   return div
 }
-function tunedDraft() {
-  return draft(activeWork, $("#ratio").value, Number($("#steps").value))
-}
-function updateControls() {
-  const ratio = $("#ratio").value
-  const data = tunedDraft()
-  const { width, height } = data[4].inputs
-  const { steps, seed, cfg } = data[5].inputs
-  if (local) {
-    const url = new URL($(".launch").href)
-    url.hash = new URLSearchParams({ idea: activeWork.id, ratio, steps: String(steps) }).toString()
-    $("#remix").href = url.href
-  }
-  $(".parameters").replaceChildren(
-    ...[width + " × " + height, "CFG " + cfg, "Seed " + seed].map((text) => {
-      const span = document.createElement("span")
-      span.textContent = text
-      return span
-    }),
-  )
-}
-$("#ratio").onchange = updateControls
-$("#steps").onchange = updateControls
-function openWork(work) {
-  activeWork = work
-  $("#ratio").value = work.tile === undefined ? "16:9" : "3:2"
-  $("#steps").value = "30"
-  updateControls()
-  $("#preview").replaceChildren(art(work))
-  $("#art-type").textContent = work.category
-  $("#art-title").textContent = work.name
-  $("#prompt").textContent = work.positive
-
-  modal.showModal()
-  modal.scrollTop = 0
-}
-$(".close").onclick = () => modal.close()
-modal.onclick = (e) => {
-  if (e.target === modal) modal.close()
-}
-modal.onclose = () => {
-  $(".detail-text small").textContent = ""
-}
-
-$("#download").onclick = () => download(tunedDraft(), activeWork)
-function download(graph, work) {
-  const blob = new Blob([JSON.stringify(graph, null, 2)], { type: "application/json" })
-  const link = document.createElement("a")
-  link.href = URL.createObjectURL(blob)
-  link.download = "comfyui-agent-" + work.id + ".json"
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 2000)
-}
 const more = $("#more")
 let category = t.categories[0],
   expanded = false
 function renderGrid() {
   const filtered = works.filter((w) => category === t.categories[0] || category === w.category)
   const items = (expanded ? filtered : filtered.slice(0, 6)).map((w) => {
-    const button = document.createElement("button")
-    button.className = "gallery-card"
-    button.setAttribute("aria-label", w.name)
-    button.innerHTML =
-      "<span><small>" + w.category + "</small>" + w.name + "</span><i>" + icon("out") + "</i>"
-    button.prepend(art(w))
-    button.onclick = () => openWork(w)
-    return button
+    const card = document.createElement("figure")
+    card.className = "gallery-card"
+    const caption = document.createElement("figcaption")
+    const categoryLabel = document.createElement("small")
+    categoryLabel.textContent = w.category
+    caption.append(categoryLabel, w.name)
+    card.append(art(w), caption)
+    return card
   })
   $(".grid").replaceChildren(...items)
   more.hidden = filtered.length <= 6
@@ -381,33 +305,21 @@ more.onclick = () => {
   if (!expanded) $("#gallery").scrollIntoView()
 }
 renderGrid()
-$("[data-copy]").onclick = async () => {
-  const msg = $(".detail-text small")
-  try {
-    await navigator.clipboard.writeText($("#prompt").textContent)
-    msg.textContent = t.copied
-  } catch {
-    window.getSelection().selectAllChildren($("#prompt"))
-    msg.textContent = t.manual
-  }
-}
 playback()
 onScroll()
 $("#edit").setAttribute("aria-label", t.edit)
-$("#export").setAttribute("aria-label", t.download)
 $("#sampling").setAttribute("aria-label", t.steps)
-let custom
-const showWorkflow = mountGraph(scenes, download, t, (work, ratio, steps, prompt) => {
+const showWorkflow = mountGraph(works, t, art, (work, ratio, steps, prompt) => {
   scene.value = prompt
   format.value = ratio
   quality.value = String(steps)
-  if (work.id !== "draft") cycle(scenes.indexOf(work))
+  if (scenes.includes(work)) cycle(scenes.indexOf(work))
   else selectExample()
   $("#overview").scrollIntoView()
   scene.focus({ preventScroll: true })
 })
 $("#sample").onclick = () => {
-  scene.value = scenes[slide].positive
+  scene.value = scenes[slide].caption
   resizePrompt()
   selectExample()
   build()
@@ -415,16 +327,11 @@ $("#sample").onclick = () => {
 function build() {
   reveal()
   const text = scene.value.trim()
-  const sample = !text ? scenes[slide] : scenes.find((w) => w.positive === text)
-  if (!sample && text !== custom?.positive) {
-    custom = {
-      id: "draft",
-      name: t.custom,
-      positive: text,
-      seed: crypto.getRandomValues(new Uint32Array(1))[0],
-    }
-  }
-  showWorkflow(sample ?? custom, format.value, Number(quality.value))
+  const sample = !text ? scenes[slide] : works.find((w) => w.caption === text)
+  preview(sample ?? { id: "draft", caption: text }, format.value, Number(quality.value))
+}
+function preview(work, ratio, steps) {
+  showWorkflow(work, ratio, steps)
   $("#features").scrollIntoView()
   $("#edit").focus({ preventScroll: true })
 }

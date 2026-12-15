@@ -1,4 +1,4 @@
-import { draft, sizes, artworkUrl } from "./works.js"
+import { sizes, artworkUrl } from "./works.js"
 import { LGraph, LGraphCanvas, LGraphNode } from "./litegraph.js"
 
 const colors = {
@@ -19,7 +19,7 @@ const layout = [
   ["Save Image", 1000, 215, 252, 310, []],
 ]
 const $ = (s) => document.querySelector(s)
-export function mountGraph(works, download, t, edit) {
+export function mountGraph(works, t, art, edit) {
   const canvas = $("#graph"),
     graph = new LGraph()
   const view = new LGraphCanvas(canvas, graph, { skip_events: true, skip_render: true })
@@ -45,22 +45,28 @@ export function mountGraph(works, download, t, edit) {
     graph.add(node)
     nodes.push(node)
   }
-  const base = draft(works[0])
-  for (const [id, n] of Object.entries(base)) {
-    const node = nodes[id - 1]
-    for (const [key, value] of Object.entries(n.inputs)) {
-      if (Array.isArray(value)) {
-        const [from, slot] = value
-        node.addInput(key, layout[from - 1][5][slot])
-        nodes[from - 1].connect(slot, node, node.inputs.length - 1)
-      } else if (key !== "text") {
-        node.addWidget(typeof value === "number" ? "number" : "text", key, value || "—", null, {
-          precision: key === "denoise" ? 2 : 0,
-        })
-      }
-    }
-    node.size = layout[id - 1].slice(3, 5)
+  // These ports and labels only draw the diagram. The demo holds no executable workflow.
+  function connect(from, slot, to, label) {
+    const node = nodes[to]
+    node.addInput(label, layout[from][5][slot])
+    nodes[from].connect(slot, node, node.inputs.length - 1)
   }
+  connect(0, 1, 1, "clip")
+  connect(0, 1, 2, "clip")
+  connect(0, 0, 4, "model")
+  connect(1, 0, 4, "positive")
+  connect(2, 0, 4, "negative")
+  connect(3, 0, 4, "latent_image")
+  connect(4, 0, 5, "samples")
+  connect(0, 2, 5, "vae")
+  connect(5, 0, 6, "images")
+  nodes[0].addWidget("text", "checkpoint", "—", null)
+  const widthLabel = nodes[3].addWidget("number", "width", 0, null, { precision: 0 })
+  const heightLabel = nodes[3].addWidget("number", "height", 0, null, { precision: 0 })
+  nodes[4].addWidget("text", "seed", "—", null)
+  const stepsLabel = nodes[4].addWidget("number", "steps", 30, null, { precision: 0 })
+  nodes[4].addWidget("number", "cfg", 7, null, { precision: 0 })
+  nodes.forEach((node, i) => (node.size = layout[i].slice(3, 5)))
   for (const id of [2, 3]) {
     nodes[id - 1].onDrawForeground = (ctx) => {
       ctx.fillStyle = "#141517"
@@ -70,7 +76,7 @@ export function mountGraph(works, download, t, edit) {
       ctx.textAlign = "left"
       const lines = []
       let line = ""
-      for (const char of data[id].inputs.text) {
+      for (const char of id === 2 ? data.text : "—") {
         if (char === "\n") {
           lines.push(line)
           line = ""
@@ -97,13 +103,13 @@ export function mountGraph(works, download, t, edit) {
     ctx.textAlign = "center"
     ctx.font = "14px sans-serif"
     ctx.fillStyle = "#bdcbe1"
-    if (current.id === "draft" || data[2].inputs.text !== current.positive) {
+    if (current.id === "draft" || data.text !== current.caption) {
       ctx.fillStyle = "#161a20"
       ctx.fillRect(10, 67, 232, 232)
       ctx.fillStyle = "#87caff"
       ctx.fillText(t.run, 126, 178, 214)
       ctx.fillStyle = "#bdcbe1"
-      const { width, height } = data[4].inputs
+      const [width, height] = sizes[data.ratio]
       ctx.fillText(width + " × " + height, 126, 205)
       return
     }
@@ -138,11 +144,12 @@ export function mountGraph(works, download, t, edit) {
     if (current)
       sessions.set(current.id, { original, data, revision, message: $("#response").textContent })
     const saved = initial ? null : sessions.get(w.id)
-    original = initial ?? saved?.original ?? draft(w)
+    original = initial ??
+      saved?.original ?? { text: w.caption, ratio: w.tile === undefined ? "16:9" : "3:2", steps: 30 }
     revision = saved?.revision ?? 1
     reply(saved?.message ?? t.ready)
     current = w
-    data = saved?.data ?? structuredClone(original)
+    data = saved?.data ?? { ...original }
     $("#rewrite").value = ""
     $("#revise button").disabled = true
     presets.forEach((b, i) => b.setAttribute("aria-pressed", String(works[i] === w)))
@@ -151,7 +158,11 @@ export function mountGraph(works, download, t, edit) {
       if (!custom.isConnected) $(".presets").append(custom)
       custom.onclick = () => switchTo(w)
     }
-    if (w.id !== "draft") img.src = artworkUrl(w)
+    if (w.id !== "draft") {
+      img.src = artworkUrl(w)
+      $("#current-art").replaceChildren(art(w))
+      $("#current-title").textContent = w.name
+    }
     const selected = w.id === "draft" ? custom : presets[works.indexOf(w)]
     const bar = $(".presets")
     bar.scrollLeft = selected.offsetLeft - (bar.clientWidth - selected.offsetWidth) / 2
@@ -159,19 +170,20 @@ export function mountGraph(works, download, t, edit) {
     sync()
   }
   function sync() {
-    const prompt = data[2].inputs.text
-    $("#request").textContent = prompt === current.positive && current.caption ? current.caption : prompt
-    $("#sampling").value = data[5].inputs.steps
+    const prompt = data.text
+    const sample = current.id !== "draft" && prompt === current.caption
+    $(".context-cover").hidden = !sample
+    $("#request").textContent = prompt
+    $("#sampling").value = data.steps
     $("#rev").textContent = "v" + revision
-    $("#portrait").disabled = data[4].inputs.width === 720 && data[4].inputs.height === 1280
-    $("#restore").disabled = JSON.stringify(data) === JSON.stringify(original)
-    $("output").textContent = data[5].inputs.steps
-    nodes.forEach((node, i) =>
-      node.widgets?.forEach((widget) => {
-        const value = data[i + 1].inputs[widget.name]
-        widget.value = value === "" ? "—" : value
-      }),
-    )
+    $("#portrait").disabled = data.ratio === "9:16"
+    $("#restore").disabled = Object.keys(original).every((key) => original[key] === data[key])
+    $("output").textContent = data.steps
+    const [width, height] = sizes[data.ratio]
+    $("#dimensions").textContent = width + " × " + height
+    widthLabel.value = width
+    heightLabel.value = height
+    stepsLabel.value = data.steps
     draw()
   }
   const rewrite = $("#rewrite")
@@ -188,7 +200,7 @@ export function mountGraph(works, download, t, edit) {
   $("#revise").onsubmit = (e) => {
     e.preventDefault()
     if (!rewrite.value.trim()) return
-    data[2].inputs.text = rewrite.value.trim()
+    data.text = rewrite.value.trim()
     rewrite.value = ""
     rewrite.oninput()
     revision++
@@ -205,48 +217,28 @@ export function mountGraph(works, download, t, edit) {
   setExpanded(false)
   expand.onclick = () => setExpanded(expand.getAttribute("aria-pressed") !== "true")
   $("#sampling").oninput = () => {
-    data[5].inputs.steps = Number($("#sampling").value)
+    data.steps = Number($("#sampling").value)
     revision++
     reply(t.updated)
     sync()
   }
   $("#portrait").onclick = () => {
-    const [width, height] = sizes["9:16"]
-    Object.assign(data[4].inputs, { width, height })
+    data.ratio = "9:16"
     revision++
     reply(t.vertical)
     sync()
   }
   $("#restore").onclick = () => {
-    data = structuredClone(original)
+    data = { ...original }
     revision++
     reply(t.restored)
     sync()
   }
   $("#check").onclick = () => {
-    const valid = Object.entries(base).every(([id, node]) =>
-      Object.entries(node.inputs).every(([name, expected]) => {
-        if (!Array.isArray(expected)) return true
-        const link = data[id]?.inputs[name]
-        return (
-          Array.isArray(link) &&
-          link[0] === expected[0] &&
-          link[1] === expected[1] &&
-          data[link[0]]?.class_type === base[link[0]].class_type
-        )
-      }),
-    )
-    reply(valid ? t.checked : t.hint)
+    const valid = nodes.every((node) => node.inputs.every((input) => input.link != null))
+    reply(valid ? t.checked : t.disconnected)
   }
-  $("#edit").onclick = () => {
-    const { width, height } = data[4].inputs
-    const ratio = Object.keys(sizes).find((r) => sizes[r][0] === width && sizes[r][1] === height)
-    edit(current, ratio, data[5].inputs.steps, data[2].inputs.text)
-  }
-  $("#export").onclick = () => {
-    download(data, current)
-    reply(t.hint)
-  }
+  $("#edit").onclick = () => edit(current, data.ratio, data.steps, data.text)
   // At narrow widths the same seven nodes flow down two columns.
   const compactPositions = [
     [36, 68],
@@ -304,5 +296,7 @@ export function mountGraph(works, download, t, edit) {
   canvas.ondblclick = reset
   switchTo(works[0])
   new ResizeObserver(() => fit()).observe(canvas.parentElement)
-  return (work, ratio, steps) => switchTo(work, draft(work, ratio, steps))
+  return (work, ratio, steps) => {
+    switchTo(work, { text: work.caption, ratio, steps })
+  }
 }
