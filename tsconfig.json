@@ -12,5 +12,5 @@
     "jsx": "react-jsx",
     "types": ["node", "vite/client"]
   },
-  "include": ["api", "agent", "shared", "web/src", "web/vite.config.ts", "tests"]
+  "include": ["api", "agent", "comfyui", "scripts/setup.ts", "shared", "web/src", "web/vite.config.ts", "tests"]
 }

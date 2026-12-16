@@ -1,8 +1,14 @@
 import { createServer, request } from "node:http"
 import { readFile } from "node:fs/promises"
 import { extname } from "node:path"
-const frameOrigin = new URL(process.env.COMFY_UI_URL || process.env.COMFY_URL || "http://127.0.0.1:8188")
-  .origin
+const frameOrigin = new URL(
+  process.env.COMFY_URL
+    ? process.env.COMFY_UI_URL || process.env.COMFY_URL
+    : "http://127.0.0.1:" + (process.env.COMFY_INTERNAL_PORT || "8189"),
+).origin
+const frameSources = process.env.COMFY_URL
+  ? frameOrigin
+  : [frameOrigin, frameOrigin.replace("127.0.0.1", "localhost")].join(" ")
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -37,7 +43,7 @@ const server = createServer(async (req, res) => {
         "content-type": types[extname(file)],
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
-        "content-security-policy": `default-src 'self'; frame-src ${frameOrigin}; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
+        "content-security-policy": `default-src 'self'; frame-src ${frameSources}; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
       })
       res.end(data)
       return

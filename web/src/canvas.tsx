@@ -98,6 +98,7 @@ export default function Canvas({
   notify,
   run,
   online,
+  models,
 }: {
   chat: Session
   ask: (prompt: string) => void
@@ -109,6 +110,7 @@ export default function Canvas({
   notify: (s: string) => void
   run: () => void
   online: boolean
+  models: string[]
 }) {
   const positionKey = "layout:" + chat.id
   const [compact, setCompact] = useState(false)
@@ -180,7 +182,6 @@ export default function Canvas({
       Object.keys(graph)[0],
   )
   const [versions, setVersions] = useState<Version[]>([])
-  const [models, setModels] = useState<string[]>([])
   const [tab, set] = useState("画布")
   const [issues, setIssues] = useState("")
   const [label, setLabel] = useState("编辑工作流")
@@ -270,11 +271,7 @@ export default function Canvas({
       api<Version[]>("/sessions/" + chat.id + "/versions")
         .then(setVersions)
         .catch((e) => notify(errorText(e)))
-    if (online)
-      api<string[]>("/models")
-        .then(setModels)
-        .catch((e) => notify(errorText(e)))
-  }, [chat.id, chat.revision, online])
+  }, [chat.id, chat.revision])
   function changeTab(name: string) {
     try {
       if (tab === name) return
