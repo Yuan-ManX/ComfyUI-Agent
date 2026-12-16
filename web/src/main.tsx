@@ -49,6 +49,9 @@ import { JobList } from "./jobs"
 import "./style.css"
 import "./split.css"
 import { Starter, starterFor, initialIdea } from "./starter"
+import { Engine, engineBusy, engineLabel } from "./engine"
+import { Library } from "./resources"
+import { Revisions } from "./versions"
 import { Native } from "./native"
 const Canvas = lazy(() => import("./canvas"))
 const emptyOptions: Options = { mode: "agent" }
@@ -103,10 +106,24 @@ function App() {
   const current = jobs.filter((j) => j.session === chat?.id)
   const active = jobs.filter(activeJob)
   const online = !!status?.online
-  const [dirty, setDirty] = useState(false)
+  const initializing = engineBusy(status)
+  const [localDirty, setDirty] = useState(false)
+  const [nativeDirty, setNativeDirty] = useState(false)
+  const dirty = localDirty || nativeDirty
+  const [draft, setDraft] = useState<Graph>()
+  const [historyTarget, setHistoryTarget] = useState<{ id: string; revision: number }>()
   const [wide, expand] = useState(false)
-  const [native, setNative] = useState(false)
-  const [opened, loadNative] = useState(false)
+  const [canvasMode, setCanvasMode] = useState(sessionStorage.getItem("studio.canvas"))
+  const native =
+    !localDirty &&
+    (nativeDirty ||
+      (canvasMode !== "light" &&
+        (status?.phase === "ready" || (status?.phase === "external" && canvasMode === "native"))))
+  function selectCanvas(mode: "native" | "light") {
+    if (dirty) return notify("请先保存或放弃画布修改")
+    sessionStorage.setItem("studio.canvas", mode)
+    setCanvasMode(mode)
+  }
   const [starter, setStarter] = useState(() =>
     starterFor(
       preset ?? initialIdea,
@@ -115,6 +132,9 @@ function App() {
     ),
   )
   const model = chat?.revision ? chat : starter.workflow
+  const missingCheckpoint = Object.values(model.graph).some(
+    (node) => node.class_type === "CheckpointLoaderSimple" && !node.inputs.ckpt_name,
+  )
   function selectExample(idea: Idea) {
     if (!welcome) return choose(idea.prompt)
     if (dirty) {
@@ -133,14 +153,12 @@ function App() {
     })
     setText(idea.prompt)
     expand(false)
-    setNative(false)
     close()
     requestAnimationFrame(focusPrompt)
   }
   const output = current.find((j) => j.revision === model.revision && j.assets.length)
   function goCanvas() {
     close()
-    setNative(false)
     expand(mobile())
   }
   function choose(p: string) {
@@ -192,18 +210,43 @@ function App() {
     if (preset) history.replaceState(null, "", location.pathname + location.search)
     window.addEventListener("login", onLogin)
     refresh().catch(fail)
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && !login)
-        api<Status>("/status")
-          .then(setStatus)
-          .catch(() => setStatus(undefined))
-    }, 25000)
     return () => {
-      clearInterval(timer)
       docked.removeEventListener("change", resize)
       window.removeEventListener("login", onLogin)
     }
   }, [login])
+  useEffect(() => {
+    if (login) return
+    const timer = setInterval(
+      () => {
+        if (document.visibilityState === "visible")
+          api<Status>("/status")
+            .then(setStatus)
+            .catch(() => setStatus((prev) => prev && { ...prev, online: false }))
+      },
+      initializing ? 2500 : 25000,
+    )
+    return () => clearInterval(timer)
+  }, [initializing, login])
+  const [refreshKey, refreshCatalog] = useState(0)
+  useEffect(() => {
+    if (!online) {
+      setModels(undefined)
+      setNodes([])
+      return
+    }
+    let active = true
+    api<string[]>("/models")
+      .then((list) => active && setModels(list))
+      .catch(fail)
+    if (panel === "模型与节点")
+      api<string[]>("/nodes")
+        .then((list) => active && setNodes(list))
+        .catch(fail)
+    return () => {
+      active = false
+    }
+  }, [online, refreshKey])
   useEffect(() => {
     if (!active.length) return
     const timer = setInterval(() => api<Job[]>("/jobs").then(setJobs).catch(fail), 2600)
@@ -233,20 +276,25 @@ function App() {
     query("")
     show(name)
     if (!docked.matches) toggle(false)
-    if (name === "模型与节点" || name === "设置") checkStatus()
-    if (["任务队列", "作品库"].includes(name)) api<Job[]>("/jobs").then(setJobs).catch(fail)
+    if (name === "模型与节点" || name === "设置") void checkStatus()
+    if (["任务队列", "作品库", "工作流版本"].includes(name))
+      api<Job[]>("/jobs").then(setJobs).catch(fail)
   }
-  function checkStatus() {
-    setModels(undefined)
-    api<Status>("/status")
-      .then((s) => {
-        setStatus(s)
-        if (s.online) {
-          api<string[]>("/models").then(setModels).catch(fail)
-          api<string[]>("/nodes").then(setNodes).catch(fail)
-        } else setNodes([])
-      })
-      .catch(fail)
+  async function checkStatus() {
+    try {
+      const current = await api<Status>("/status")
+      setStatus(current)
+      if (current.online) refreshCatalog((key) => key + 1)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  async function retryEngine() {
+    try {
+      setStatus(await api<Status>("/engine/retry", "POST"))
+    } catch (e) {
+      fail(e)
+    }
   }
   function close() {
     show("")
@@ -263,7 +311,6 @@ function App() {
       return notify("请先保存或放弃画布修改")
     }
     expand(false)
-    setNative(false)
     seq.current++
     setChat(value)
     setStarter(starterFor(initialIdea))
@@ -297,6 +344,7 @@ function App() {
   }
   async function send(check = false) {
     if (busy) return
+    if (nativeDirty) return notify("请先点击「读取到 Agent」保存原生画布修改")
     if (dirty) return notify("请先保存或放弃画布修改")
     const prompt = check ? "/check" : text.trim()
     if (!prompt) {
@@ -333,6 +381,7 @@ function App() {
         controller.signal,
         (e) => {
           if (e.type === "delta") setReply((t) => t + e.value)
+          if (e.type === "draft") setDraft(e.graph)
           if (e.type === "tool") setSteps((v) => [...v, e.value])
         },
       )
@@ -344,6 +393,7 @@ function App() {
     } finally {
       setWaiting("")
       setBusy(false)
+      setDraft(undefined)
       cancelTurn.current = null
       refresh().catch(fail)
     }
@@ -404,6 +454,53 @@ function App() {
       if (activeJob(result)) notify("服务未确认取消，正在同步状态")
     } catch (e) {
       close()
+      fail(e)
+    }
+  }
+  function inspectVersion(target: { session: string; revision: number }) {
+    setHistoryTarget({ id: target.session, revision: target.revision })
+    openPanel("工作流版本")
+  }
+  async function restoreVersion(session: Session, graph: Graph, revision: number) {
+    if (busy || dirty) return notify("请先保存画布并等待当前操作完成")
+    if (session.revision === revision) return open(session.id, true)
+    if (!confirm("从 v" + revision + " 创建新版本？后续版本仍会保留。")) return
+    setBusy(true)
+    try {
+      const next = await api<Session>("/sessions/" + session.id + "/graph", "PUT", {
+        graph,
+        revision: session.revision,
+        label: "恢复 v" + revision,
+      })
+      setChat(next)
+      setText("")
+      setOptions(emptyOptions)
+      goCanvas()
+      refresh().catch(fail)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function queued(job: string, source: Pick<Session, "id" | "revision">) {
+    const ticket = seq.current
+    try {
+      const result = await api<Job>("/jobs/native", "POST", {
+        job,
+        session: source.revision ? source.id : undefined,
+        revision: source.revision,
+      })
+      if (
+        ticket === seq.current &&
+        source.id === model.id &&
+        !busy &&
+        (!source.revision || result.session === source.id)
+      ) {
+        const current = await api<Session>("/sessions/" + result.session)
+        if (ticket === seq.current) setChat(current)
+      }
+      await refresh()
+      notify("原生任务已加入工作台队列")
+    } catch (e) {
       fail(e)
     }
   }
@@ -507,7 +604,7 @@ function App() {
             {dirty ? " *" : ""}
           </span>
           <div className="engine" aria-label="画布模式">
-            <button aria-pressed={!native} onClick={() => setNative(false)}>
+            <button aria-pressed={!native} onClick={() => selectCanvas("light")}>
               <Workflow size={16} />
               工作流
             </button>
@@ -515,8 +612,8 @@ function App() {
               aria-pressed={native}
               onClick={() => {
                 if (dirty) return notify("请先保存或放弃画布修改")
-                setNative(true)
-                loadNative(true)
+                if (!online && status?.phase !== "external") return openPanel("设置")
+                selectCanvas("native")
               }}
             >
               原生 ComfyUI
@@ -530,11 +627,15 @@ function App() {
           <button
             className="status"
             aria-label="连接设置"
-            title="连接设置"
+            title={engineLabel(status) + " · 连接设置"}
             onClick={() => openPanel("设置")}
           >
-            <i className={online ? "on" : ""} />
-            ComfyUI {status ? (online ? "已连接" : "未连接") : "检测中"}
+            {initializing ? (
+              <LoaderCircle size={13} className="spin" />
+            ) : (
+              <i className={online ? "on" : ""} />
+            )}
+            {engineLabel(status)}
             <Settings size={16} />
           </button>
           <button
@@ -608,7 +709,6 @@ function App() {
               <SquarePen />
             </button>
           </div>
-          {native && <div className="notice">在原生画布上修改后，先点「读取到 Agent」再继续对话。</div>}
           {welcome ? (
             <Starter
               sample={starter}
@@ -701,7 +801,7 @@ function App() {
                     </div>
                   </div>
                 )}
-                {!!current.length && <JobList jobs={current} cancel={cancel} />}
+                {!!current.length && <JobList jobs={current} cancel={cancel} inspect={inspectVersion} />}
                 <div ref={end} />
               </div>
             </div>
@@ -724,31 +824,45 @@ function App() {
           </div>
         </div>
         <div className="right-pane">
-          <div className="editor" hidden={native}>
-            <Suspense fallback={<span className="toast">加载画布中…</span>}>
-              <Canvas
-                key={model.id + ":" + model.revision}
-                chat={model}
-                preview={
-                  !model.revision ? { cover: starter.idea } : output ? { job: output } : undefined
-                }
-                online={online}
-                save={save}
-                notify={notify}
-                ask={choose}
-                locked={busy}
-                onDirty={setDirty}
-                importGraph={() => file.current?.click()}
-                run={confirmRun}
-              />
-            </Suspense>
-          </div>
-          {opened && (
+          {!native && (
+            <div className="editor">
+              <Suspense fallback={<span className="toast">加载画布中…</span>}>
+                <Canvas
+                  key={model.id + ":" + model.revision}
+                  chat={model}
+                  preview={
+                    !model.revision ? { cover: starter.idea } : output ? { job: output } : undefined
+                  }
+                  online={online}
+                  models={models ?? []}
+                  save={save}
+                  notify={notify}
+                  ask={choose}
+                  locked={busy}
+                  onDirty={setDirty}
+                  importGraph={() => file.current?.click()}
+                  run={confirmRun}
+                />
+              </Suspense>
+            </div>
+          )}
+          {native && status && (
             <Native
-              visible={native}
-              url={status?.comfyUI || status?.comfy}
+              key={status.comfyUI || status.comfy}
+              managed={!!status.version}
+              url={status.comfyUI || status.comfy}
               model={model}
-              locked={busy || dirty}
+              preview={draft}
+              locked={busy}
+              dirty={nativeDirty}
+              changed={setNativeDirty}
+              queued={queued}
+              run={confirmRun}
+              versions={() =>
+                model.revision
+                  ? inspectVersion({ session: model.id, revision: model.revision })
+                  : notify("请先保存工作流")
+              }
               notify={notify}
               save={save}
             />
@@ -854,21 +968,50 @@ function App() {
             </form>
           )}
           {(art || panel === "任务队列") && (
-            <JobList jobs={jobs} open={open} cancel={cancel} art={art} />
+            <JobList jobs={jobs} open={open} inspect={inspectVersion} cancel={cancel} art={art} />
+          )}
+          {panel === "工作流版本" && historyTarget && (
+            <Revisions
+              {...historyTarget}
+              jobs={jobs}
+              restore={restoreVersion}
+              cancel={cancel}
+              notify={notify}
+            />
           )}
           {panel === "创作灵感" && <Inspiration choose={selectExample} />}
           {panel === "确认运行" && chat && (
             <>
               <p>
-                将向 {status?.comfy} 提交 v{chat.revision}，运行 {Object.keys(chat.graph).length}{" "}
+                将使用{status?.phase === "external" ? "外部引擎 " + status.comfy : "本地引擎"}运行 v
+                {chat.revision}，共 {Object.keys(chat.graph).length}{" "}
                 个节点。执行将占用计算资源，请确认节点和参数可信。
               </p>
-              {!online && <p className="bad">尚未检测到 ComfyUI，请先启动服务。</p>}
+              {!online && <Engine status={status} refresh={checkStatus} retry={retryEngine} />}
+              {online && missingCheckpoint && (
+                <div className="runtime">
+                  <strong>工作流尚未选择模型</strong>
+                  <p>
+                    {models?.length
+                      ? "返回画布，点击 Checkpoint 加载器选择模型并保存。"
+                      : status?.version
+                        ? "将兼容的模型放入 data/comfyui/models/checkpoints/，在「模型与节点」刷新后选择。"
+                        : "请在外部引擎安装兼容的 Checkpoint 模型。"}
+                  </p>
+                  <button className="secondary" onClick={() => choose("/demo")}>
+                    试用无模型工作流
+                  </button>
+                </div>
+              )}
               <div className="row">
                 <button className="secondary" onClick={() => goCanvas()}>
                   检查画布
                 </button>
-                <button className="primary" disabled={busy} onClick={run}>
+                <button
+                  className="primary"
+                  disabled={busy || !online || missingCheckpoint}
+                  onClick={run}
+                >
                   <Play size={15} />
                   确认提交
                 </button>
@@ -877,41 +1020,49 @@ function App() {
           )}
           {(panel === "设置" || panel === "模型与节点") && (
             <>
-              <div className="row">
-                <span className="accent">{online ? "ComfyUI 已连接" : "ComfyUI 未连接"}</span>
-                <button className="secondary" onClick={checkStatus}>
-                  <RefreshCw size={14} />
-                  刷新
-                </button>
-              </div>
-              <p>
-                {status?.comfy} {status?.device}
-              </p>
-              <strong>对话模型　{status?.model || "本地模式"}</strong>
-              <p>
-                在项目根目录的 .env 中设置 COMFY_URL。接入对话模型时填写 LLM_BASE_URL、LLM_MODEL 和
-                LLM_API_KEY，重启后生效。
-              </p>
-              <strong>Checkpoint 模型</strong>
-              <p>
-                {models?.join("、") || (online ? "尚未检测到模型" : "连接 ComfyUI 后可查询已安装模型")}
-              </p>
-              {panel === "模型与节点" && nodes.length > 0 && (
+              <Engine status={status} refresh={checkStatus} retry={retryEngine} />
+              {panel === "模型与节点" && status?.resources ? (
+                <Library
+                  nodes={nodes}
+                  refresh={checkStatus}
+                  restarted={setStatus}
+                  notify={notify}
+                  blocked={busy || dirty || !!active.length}
+                />
+              ) : (
                 <>
-                  <strong>已加载 {nodes.length} 个节点</strong>
-                  <input
-                    placeholder="查找节点名称"
-                    value={search}
-                    onChange={(e) => query(e.target.value)}
-                  />
-                  <div className="node-list">
-                    {nodes
-                      .filter((n) => n.toLowerCase().includes(search.toLowerCase()))
-                      .slice(0, 100)
-                      .map((n) => (
-                        <div key={n}>{n}</div>
-                      ))}
-                  </div>
+                  <strong>对话模型　{status?.model || "本地模式"}</strong>
+                  <p>
+                    在 .env 中配置 LLM_BASE_URL、LLM_MODEL 和 LLM_API_KEY 后重启，即可使用大模型对话。
+                  </p>
+                  <strong>Checkpoint 模型</strong>
+                  <p>
+                    {online && models?.length
+                      ? models.join("、")
+                      : status?.version
+                        ? "将模型放入 data/comfyui/models/checkpoints/ 后点击刷新。发送 /demo 可直接测试出图，无需权重。"
+                        : online
+                          ? "尚未检测到模型"
+                          : "引擎就绪后可查询已安装模型"}
+                  </p>
+                  {panel === "模型与节点" && online && nodes.length > 0 && (
+                    <>
+                      <strong>已加载 {nodes.length} 个节点</strong>
+                      <input
+                        placeholder="查找节点名称"
+                        value={search}
+                        onChange={(e) => query(e.target.value)}
+                      />
+                      <div className="node-list">
+                        {nodes
+                          .filter((n) => n.toLowerCase().includes(search.toLowerCase()))
+                          .slice(0, 100)
+                          .map((n) => (
+                            <div key={n}>{n}</div>
+                          ))}
+                      </div>
+                    </>
+                  )}
                 </>
               )}
               {token() && (
@@ -941,8 +1092,8 @@ function App() {
               </p>
               <h4>运行与结果</h4>
               <p>
-                连接 ComfyUI 后，选择模型并确认运行。在「任务队列」查看进度，在「作品库」查看结果。输入
-                /demo 可创建无需模型的测试工作流。
+                引擎就绪后，选择模型并确认运行。在「任务队列」查看进度，在「作品库」查看结果。输入 /demo
+                可创建无需模型的测试工作流。
               </p>
             </>
           )}

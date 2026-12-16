@@ -51,11 +51,13 @@ export function JobList({
   jobs,
   open,
   cancel,
+  inspect,
   art = false,
 }: {
   jobs: Job[]
   open?: (id: string) => void
   cancel: (j: Job) => void
+  inspect?: (job: Job) => void
   art?: boolean
 }) {
   const list = art ? jobs.filter((j) => j.assets.length) : jobs
@@ -76,7 +78,14 @@ export function JobList({
               </button>
             )}
             <small>
-              v{job.revision} · {new Date(job.created).toLocaleString()}
+              {inspect ? (
+                <button className="revision-link" onClick={() => inspect(job)}>
+                  查看 v{job.revision}
+                </button>
+              ) : (
+                "v" + job.revision
+              )}{" "}
+              · {new Date(job.created).toLocaleString()}
             </small>
             {activeJob(job) && (
               <button title="取消任务" onClick={() => cancel(job)}>
