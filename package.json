@@ -11,14 +11,19 @@
     "web"
   ],
   "scripts": {
+    "engine:setup": "node --import tsx scripts/setup.ts",
     "dev": "node scripts/start.mjs --dev",
     "build": "tsc --noEmit && npm run build -w web",
     "start": "npm run build && node scripts/start.mjs",
     "serve": "node scripts/start.mjs",
-    "test": "node --import tsx --test tests/*.test.ts",
-    "check": "npm run build && npm test",
+    "test": "node --import tsx --test tests/*.test.ts tests/*.test.mjs",
+    "audit:privacy": "node scripts/audit.mjs",
+    "check": "npm run audit:privacy && npm run build && node scripts/audit.mjs --studio && npm test",
     "test:browser": "node scripts/browser.mjs",
-    "test:comfy": "node scripts/comfy.mjs"
+    "test:comfy": "node scripts/comfy.mjs",
+    "desktop:build": "npm run audit:privacy && npm run build && node scripts/audit.mjs --studio && node desktop/build.mjs",
+    "desktop": "npm run desktop:build && open desktop/dist/ComfyUI-Agent.app",
+    "test:native": "node scripts/native.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.10.0",
