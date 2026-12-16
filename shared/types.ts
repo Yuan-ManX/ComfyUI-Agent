@@ -33,7 +33,21 @@ export type Job = {
   error: string
   assets: Asset[]
 }
+export type EnginePhase =
+  "source" | "dependencies" | "starting" | "ready" | "failed" | "editor" | "external"
+export const engineLabels: Record<EnginePhase, string> = {
+  source: "准备引擎源码",
+  dependencies: "安装引擎依赖",
+  starting: "引擎启动中",
+  ready: "本地引擎就绪",
+  failed: "引擎启动失败",
+  editor: "仅编辑",
+  external: "外部 ComfyUI",
+}
 export type Status = {
+  resources?: boolean
+  phase: EnginePhase
+  version?: string
   online: boolean
   model: string | null
   comfy: string
@@ -41,7 +55,9 @@ export type Status = {
   device: string
 }
 export type Event =
-  { type: "delta" | "tool" | "error"; value: string } | { type: "done"; session: Session }
+  | { type: "draft"; graph: Graph }
+  | { type: "delta" | "tool" | "error"; value: string }
+  | { type: "done"; session: Session }
 export const activeJob = (j: Job) => j.status === "pending" || j.status === "running"
 export function isLink(input: unknown): input is [string, number] {
   return (
@@ -61,4 +77,22 @@ export function withoutNode(graph: Graph, id: string): Graph {
     }
   }
   return next
+}
+
+export const modelFolders = [
+  "checkpoints",
+  "loras",
+  "vae",
+  "diffusion_models",
+  "text_encoders",
+  "controlnet",
+  "upscale_models",
+  "embeddings",
+  "clip_vision",
+] as const
+export type Resource = {
+  name: string
+  kind: (typeof modelFolders)[number] | "custom_nodes"
+  state: "installed" | "disabled" | "inbox"
+  dependencies: boolean
 }

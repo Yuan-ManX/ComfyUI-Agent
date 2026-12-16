@@ -8,13 +8,13 @@ import type { Event, Session } from "../shared/types.ts"
 function setup(llm = false) {
   const cfg = config({
     DATABASE_PATH: ":memory:",
-    APP_TOKEN: "test",
+    APP_TOKEN: crypto.randomUUID(),
     LLM_API_KEY: llm ? "fake-key" : "",
     LLM_BASE_URL: "http://fake-llm/v1",
     COMFY_URL: "http://fake-comfy",
   })
   const server = createServer(cfg, false)
-  const headers = { host: "localhost:4000", authorization: "Bearer test", "x-comfy-agent": "1" }
+  const headers = { host: "localhost:4000", authorization: "Bearer " + cfg.token, "x-comfy-agent": "1" }
   const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: object) =>
     server.app.inject({ method, url: "/api" + url, payload, headers })
   const create = async () => (await call("POST", "/sessions")).json<Session>()
@@ -330,4 +330,121 @@ test("服务状态和任务错误不回传代理路径、上游输入或异常�
   const models = await call("GET", "/models")
   assert.equal(models.statusCode, 502)
   assert.doesNotMatch(models.body, /private-/)
+})
+
+test("模型请求在网络调用前拦截本地路径和凭据，错误不回显内容", async (t) => {
+  const { app, create, send, cfg, store } = setup(true)
+  t.after(() => app.close())
+  const network = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 401 }))
+  const session = await create()
+  for (const value of [
+    ["", "Users", "example", "photo"].join("/"),
+    ["C:", "Users", "example", "photo"].join("\\"),
+    "192.168.1.7",
+    cfg.key,
+    cfg.token,
+    "Bearer " + crypto.randomUUID(),
+  ]) {
+    const events = await send(session, "请检查 " + value)
+    assert.equal(events.at(-1)?.type, "error")
+    assert.match(JSON.stringify(events), /已阻止/)
+    assert(!JSON.stringify(events).includes(value))
+  }
+  assert.equal(network.mock.callCount(), 0)
+  assert.deepEqual(store.get(session.id), session)
+  assert.equal(done(await send(session, "/help")).revision, 0)
+  assert.equal(network.mock.callCount(), 0)
+})
+
+test("本地指令和敏感历史留在工作台，模型请求不携带工作区 ID 和设备标识", async (t) => {
+  const { app, create, send, store, cfg } = setup(true)
+  t.after(() => app.close())
+  const session = await create()
+  const marker = crypto.randomUUID()
+  store.save(session.id, 0, undefined, "/status", { text: marker, tools: ["查询设备"] })
+  store.save(session.id, 0, undefined, "notes " + cfg.token, { text: "private response", tools: [] })
+  let sent = false
+  t.mock.method(globalThis, "fetch", async (_: unknown, init: RequestInit) => {
+    const body = String(init.body)
+    const headers = new Headers(init.headers)
+    sent =
+      body.includes("control prompt") &&
+      ![marker, session.id, cfg.token, "private response"].some((v) => body.includes(v)) &&
+      ![...headers.keys()].some((k) => k.startsWith("x-stainless-") || k.includes("session")) &&
+      headers.get("user-agent") === "ComfyUI-Agent" &&
+      headers.get("authorization") === "Bearer " + cfg.key &&
+      init.redirect === "error"
+    return new Response(null, { status: 401 })
+  })
+  await send(session, "control prompt")
+  assert(sent)
+})
+
+test("外部引擎提交前拦截敏感内容，浏览器只接收节点编辑所需信息", async (t) => {
+  const { app, comfy, call } = setup()
+  t.after(() => app.close())
+  const path = ["", "home", "example", "workspace"].join("/")
+  const network = t.mock.method(globalThis, "fetch", async () =>
+    json({
+      Example: {
+        description: "plugin metadata",
+        input: {
+          required: {
+            api_key: ["STRING", { default: "hidden-value" }],
+            file: ["STRING", { default: path }],
+            steps: ["INT", { min: 1, max: 50, default: 25 }],
+          },
+        },
+        output: ["IMAGE"],
+      },
+    }),
+  )
+  await assert.rejects(comfy.submit(build(path)), /已阻止/)
+  assert.equal(network.mock.callCount(), 0)
+  const response = await call("GET", "/nodes?name=Example")
+  assert.equal(response.statusCode, 200)
+  assert(![path, "hidden-value", "plugin metadata"].some((value) => response.body.includes(value)))
+  assert.equal(response.json().input.required.steps[1].default, 25)
+})
+
+test("模型调用读取画布后逐轮复查，阻止工具返回的敏感文本进入第二次请求", async (t) => {
+  const { app, store, create, send } = setup(true)
+  t.after(() => app.close())
+  const session = await create()
+  const content = ["", "home", "example", "workspace"].join("/")
+  const chat = store.save(session.id, 0, build(content), "example")
+  const calls = t.mock.method(globalThis, "fetch", async () => {
+    const chunk = {
+      id: "id",
+      model: "demo",
+      object: "chat.completion.chunk",
+      created: 1234,
+      choices: [
+        {
+          index: 0,
+          finish_reason: "tool_calls",
+          delta: {
+            role: "assistant",
+            tool_calls: [
+              {
+                index: 0,
+                id: "call_1",
+                type: "function",
+                function: { name: "read_graph", arguments: "{}" },
+              },
+            ],
+          },
+        },
+      ],
+    }
+    return new Response("data: " + JSON.stringify(chunk) + "\n\ndata: [DONE]\n\n", {
+      headers: { "content-type": "text/event-stream" },
+    })
+  })
+  const events = await send(chat, "请读取画布")
+  assert.equal(calls.mock.callCount(), 1)
+  assert(events.some((e) => e.type === "tool"))
+  assert.match(JSON.stringify(events), /已阻止/)
+  assert(!JSON.stringify(events).includes(content))
+  assert.deepEqual(store.get(chat.id), chat)
 })

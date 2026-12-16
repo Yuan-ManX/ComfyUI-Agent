@@ -5,8 +5,14 @@ if (existsSync(".env")) process.loadEnvFile(".env")
 const base = "http://127.0.0.1:4000"
 const headers = { "x-comfy-agent": "1" }
 if (process.env.APP_TOKEN) headers.authorization = "Bearer " + process.env.APP_TOKEN
-const status = await fetch(base + "/api/status", { headers }).then((r) => r.json())
-assert(status.online, "Start ComfyUI before running the live smoke test")
+const check = () => fetch(base + "/api/status", { headers }).then((r) => r.json())
+let status = await check()
+const deadline = Date.now() + 120000
+while (["source", "dependencies", "starting"].includes(status.phase) && Date.now() < deadline) {
+  await new Promise((done) => setTimeout(done, 1500))
+  status = await check()
+}
+assert(status.online, "Engine unavailable: " + status.phase)
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome" })
 let session
 try {
@@ -25,6 +31,7 @@ try {
   await click("发送")
   session = await (await created).json()
   await page.locator(".engine span").filter({ hasText: "v1" }).waitFor()
+  await click("工作流")
   await click("添加节点")
   await page.getByPlaceholder("输入节点名称").fill("ImageInvert")
   await page.waitForFunction(() =>
@@ -95,6 +102,20 @@ try {
     { timeout: 30000 },
   )
   console.log("ComfyUI LoadImage round trip passed")
+  if (status.phase === "ready") {
+    await click("原生 ComfyUI")
+    page.once("dialog", (dialog) => dialog.accept())
+    await page.getByRole("button", { name: "发送到原生画布" }).click({ timeout: 60000 })
+    await page.getByText("已发送到原生画布").waitFor()
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/graph") && r.request().method() === "PUT",
+    )
+    await click("读取到 Agent")
+    const synced = await (await saved).json()
+    assert.equal(synced.graph["1"].inputs.image, image)
+    assert.equal(synced.graph["2"].class_type, "PreviewImage")
+    console.log("Native canvas round trip passed")
+  }
   assert.deepEqual(errors, [])
   console.log("ComfyUI live test passed")
 } finally {

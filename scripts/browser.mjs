@@ -4,7 +4,6 @@ import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 const dir = await mkdtemp(join(tmpdir(), "comfy-ui-"))
-console.log(dir)
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || "chrome",
   headless: true,
@@ -12,10 +11,11 @@ const browser = await chromium.launch({
 const errors = []
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  await page.addInitScript(() => sessionStorage.setItem("studio.canvas","light"))
   page.setDefaultTimeout(6500)
-  page.on("pageerror", (e) => errors.push(e.message))
+  page.on("pageerror", () => errors.push("page error"))
   page.on("console", (e) => {
-    if (e.type() === "error") errors.push(e.text())
+    if (e.type() === "error") errors.push("console error")
   })
   const shot = async (name) =>
     page.screenshot({ path: join(dir, name + ".png"), animations: "disabled" })
@@ -331,7 +331,13 @@ try {
   const requests = new Map()
   await page.route("**/api/status", (route) =>
     route.fulfill({
-      json: { online: true, model: null, device: "test", comfy: "http://127.0.0.1:8188" },
+      json: {
+        phase: "external",
+        online: true,
+        model: null,
+        device: "test",
+        comfy: "http://127.0.0.1:8188",
+      },
     }),
   )
   await page.route("**/api/models", (route) => route.fulfill({ json: [] }))
