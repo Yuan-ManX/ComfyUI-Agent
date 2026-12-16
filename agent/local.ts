@@ -1,5 +1,5 @@
 import { command } from "./node-ops.ts"
-import { isLink, type Graph, type Turn } from "../shared/types.ts"
+import { engineLabels, isLink, type Graph, type Turn } from "../shared/types.ts"
 import { options } from "../api/schema.ts"
 import { Problem } from "../api/errors.ts"
 import type { Comfy } from "../api/services/comfy.ts"
@@ -62,7 +62,14 @@ export async function local(
   if (text === "/status") {
     tool("查询设备")
     const s = await comfy.status()
-    return { text: s.online ? "ComfyUI 已连接 " + s.device : "ComfyUI 未连接" }
+    return {
+      text:
+        s.phase === "external"
+          ? s.online
+            ? "ComfyUI 已连接 " + s.device
+            : "ComfyUI 未连接"
+          : engineLabels[s.phase] + " " + s.device,
+    }
   }
   const o = parse(text, values)
   if (text === "/demo" && o.mode === "agent") {
@@ -100,7 +107,7 @@ export async function local(
         exists
           ? "当前工作流包含 " + nodes.length + " 个节点。\n\n" + nodes.join(" → ")
           : "请先导入 API 格式 JSON，或输入画面描述。",
-        d.online ? "已核对 ComfyUI 节点定义。" : "ComfyUI 未连接，当前只检查图结构。",
+        d.online ? "已核对 ComfyUI 节点定义。" : "引擎尚未就绪，当前只检查图结构。",
         d.issues.length ? d.issues.map((v) => "- " + v).join("\n") : "未发现结构问题。",
         lastError ? "上次执行失败\n\n" + lastError : "",
       ]
@@ -184,7 +191,7 @@ export async function local(
       notes,
       check.online
         ? "确认参数后可点击「运行工作流」。"
-        : "ComfyUI 未连接，草稿已保存在本地。连接后可在画布中选择模型并运行。",
+        : "草稿已保存在本地。引擎就绪后可在画布中选择模型并运行。",
     ]
       .filter(Boolean)
       .join("\n\n"),

@@ -4,6 +4,7 @@ import { obj, str, opt, int } from "@earendil-works/pi-schema"
 import type { Graph, Options } from "../shared/types.ts"
 import type { Comfy } from "../api/services/comfy.ts"
 import { graph as graphSchema } from "../api/schema.ts"
+import { References, ports } from "./privacy.ts"
 import { build } from "./workflow.ts"
 
 function result(value: unknown) {
@@ -12,10 +13,15 @@ function result(value: unknown) {
     details: {},
   }
 }
-export function workspace(initial: Graph, o: Options, comfy: Comfy) {
+export function workspace(initial: Graph, o: Options, comfy: Comfy, preview?: (graph: Graph) => void) {
+  const refs = new References()
   let draft = initial
+  function nodeView(node: Graph[string]) {
+    return { class_type: node.class_type, inputs: refs.view(node.inputs) }
+  }
   function commit(value: unknown) {
-    draft = graphSchema.parse(value)
+    draft = refs.resolve(graphSchema.parse(value))
+    preview?.(draft)
     return result({ nodes: Object.keys(draft), message: "草稿已修改，请检查" })
   }
   const read: AgentTool<any>[] = [
@@ -25,16 +31,19 @@ export function workspace(initial: Graph, o: Options, comfy: Comfy) {
       description: "Get the current ComfyUI API graph, optionally a single node.",
       parameters: obj({ id: opt(str()) }),
       async execute(_, { id }) {
-        return result(id ? (draft[id] ?? null) : draft)
+        if (id) return result(Object.hasOwn(draft, id) ? nodeView(draft[id]) : null)
+        return result(
+          Object.fromEntries(Object.entries(draft).map(([key, node]) => [key, nodeView(node)])),
+        )
       },
     },
     {
       name: "models",
       label: "查询模型",
-      description: "List installed checkpoints.",
+      description: "List temporary checkpoint IDs for ckpt_name.",
       parameters: obj({}),
       async execute() {
-        return result(await comfy.models())
+        return result((await comfy.models()).map((name) => refs.alias("ckpt_name", name)))
       },
     },
     {
@@ -47,7 +56,7 @@ export function workspace(initial: Graph, o: Options, comfy: Comfy) {
         const c = await comfy.catalog()
         return result(
           Object.hasOwn(c, query)
-            ? c[query]
+            ? ports(c[query])
             : Object.keys(c)
                 .filter((k) => k.toLowerCase().includes(query.toLowerCase()))
                 .slice(0, 100),
@@ -133,11 +142,18 @@ export function workspace(initial: Graph, o: Options, comfy: Comfy) {
         "Write full API format JSON string for custom layouts, adding/removing nodes or rewiring.",
       parameters: obj({ json: str() }),
       async execute(_, { json }) {
-        return commit(JSON.parse(json))
+        const next = graphSchema.parse(JSON.parse(json))
+        // Titles stay local and survive a model rewrite of the same nodes.
+        for (const [key, node] of Object.entries(next)) {
+          const before = draft[key]
+          if (before?.class_type === node.class_type && before._meta) node._meta = before._meta
+        }
+        return commit(next)
       },
     },
   ]
   return {
+    controls: refs.view(o),
     tools: o.mode === "inspect" ? read : [...read, ...write],
     changes: () => (draft === initial ? undefined : draft),
   }
