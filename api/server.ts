@@ -7,6 +7,7 @@ import { Comfy } from "./services/comfy.ts"
 import { Jobs } from "./services/jobs.ts"
 import { Problem } from "./errors.ts"
 import { sessions } from "./routes/sessions.ts"
+import { resources } from "./routes/resources.ts"
 import { studio } from "./routes/studio.ts"
 
 export type Services = { cfg: Config; store: Store; comfy: Comfy; jobs: Jobs }
@@ -16,9 +17,15 @@ export function createServer(cfg = config(), logger = true) {
     logger: logger
       ? {
           level: "info",
-          serializers: { req: (r) => ({ method: r.method, path: r.routeOptions?.url }) },
+          base: null,
+          serializers: {
+            err: () => ({ type: "internal", message: "request failed", stack: "" }),
+            req: (r) => ({ method: r.method, path: r.routeOptions?.url }),
+          },
         }
       : false,
+    requestIdHeader: false,
+    disableRequestLogging: true,
     bodyLimit: 2 * 1024 * 1024,
   })
   const store = new Store(cfg.db)
@@ -60,18 +67,21 @@ export function createServer(cfg = config(), logger = true) {
       e.statusCode < 500
     )
       return reply.code(e.statusCode).send({ error: "不支持的请求格式或内容过大" })
-    req.log.error({ kind: e instanceof Error ? e.name : "unknown" }, "request failed")
+    req.log.error("request failed")
     return reply.code(500).send({ error: "服务异常", requestId: req.id })
   })
   app.get("/api/health", () => ({ ok: true, service: "ComfyUI-Agent" }))
   sessions(app, services)
   studio(app, services)
+  resources(app, services)
   const timer = setInterval(() => {
+    if (comfy.runtime.phase === "starting") void comfy.status()
     void jobs.refresh().catch(() => app.log.warn("ComfyUI queue unavailable"))
   }, 2500)
   timer.unref()
   app.addHook("onClose", async () => {
     clearInterval(timer)
+    await comfy.runtime.close()
     await jobs.drain()
     store.close()
   })

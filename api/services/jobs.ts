@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import type { Store } from "../data/store.ts"
 import type { Comfy } from "./comfy.ts"
 import { Problem } from "../errors.ts"
@@ -15,6 +16,18 @@ export class Jobs {
     if (this.store.pending().some((j) => j.session === id && j.revision === revision))
       throw new Problem(409, "此版本已在队列中")
     return this.store.addJob(await this.comfy.submit(chat.graph), chat)
+  }
+  async adopt(id: string, session?: string, revision?: number) {
+    const graph = await this.comfy.nativeGraph(id)
+    const existing = this.store.jobs().find((job) => job.id === id)
+    if (existing) return existing
+    let chat = session ? this.store.get(session) : this.store.create()
+    // Keep concurrent edits intact when a native queue response arrives late.
+    if (session && revision !== chat.revision && !isDeepStrictEqual(chat.graph, graph))
+      chat = this.store.create()
+    if (!isDeepStrictEqual(chat.graph, graph))
+      chat = this.store.save(chat.id, chat.revision, graph, "原生画布运行")
+    return this.store.addJob(id, chat)
   }
   async cancel(id: string) {
     const job = this.store.job(id)
