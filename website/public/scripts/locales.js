@@ -39,7 +39,7 @@ export const locales = {
     questions: [
       [
         "Can I try it without installing anything?",
-        "Yes. Change the prompt, aspect ratio or steps in the browser preview. The pictures are examples. Rendering requires your own ComfyUI instance.",
+        "Yes. Change the prompt, aspect ratio or steps in the browser preview. The pictures are examples. Render your own images with the local engine in the studio.",
       ],
       [
         "What happens when I edit a node by hand?",
@@ -51,7 +51,7 @@ export const locales = {
       ],
       [
         "When does a workflow use my GPU?",
-        "In the studio, you review changes and confirm each run. You can build a graph and check its connections offline. Rendering uses the ComfyUI instance you connect.",
+        "In the studio, you review changes and confirm each run. You can build a graph and check its connections offline. The studio starts ComfyUI locally or uses your existing server.",
       ],
       [
         "Can I go back to an earlier result?",
@@ -180,7 +180,7 @@ export const locales = {
     questions: [
       [
         "可以直接在网页上试用吗？",
-        "可以。直接在网页里改提示词、画幅和步数。页面展示的是示例图，实际出图需要在工作台连接 ComfyUI。",
+        "可以。直接在网页里改提示词、画幅和步数。页面展示的是示例图，在创作工作台中即可用本地引擎出图。",
       ],
       [
         "手动调过节点，下一轮对话会保留吗？",
@@ -192,7 +192,7 @@ export const locales = {
       ],
       [
         "什么时候会占用显卡？",
-        "工作台会先展示草稿，等你确认后再提交到所连接的 ComfyUI。离线也能搭建节点、检查连线和保存版本。",
+        "工作台会自动启动本地引擎，也可以使用已有的 ComfyUI 服务。确认后才会提交任务。离线也能搭建节点、检查连线和保存版本。",
       ],
       [
         "想从之前的作品继续改，怎么做？",
@@ -307,7 +307,7 @@ export const locales = {
     questions: [
       [
         "インストールせずに試せますか？",
-        "ブラウザでプロンプト、縦横比、ステップ数を変更できます。表示画像はサンプルです。生成にはご自身の ComfyUI が必要です。",
+        "ブラウザでプロンプト、縦横比、ステップ数を変更できます。表示画像はサンプルです。実際の生成にはスタジオのローカルエンジンを使えます。",
       ],
       [
         "手動で変更したノードは次の会話に反映されますか？",
@@ -319,7 +319,7 @@ export const locales = {
       ],
       [
         "GPU を使うのはいつですか？",
-        "確認後に接続先の ComfyUI へ送信します。ノードの追加や接続の確認はオフラインでもできます。",
+        "確認後にローカルエンジンまたは既存の ComfyUI に送信します。ノードの追加や接続の確認はオフラインでもできます。",
       ],
       [
         "以前の作品からやり直せますか？",
@@ -435,7 +435,7 @@ export const locales = {
     questions: [
       [
         "설치 없이 체험할 수 있나요?",
-        "브라우저에서 프롬프트, 화면 비율, 스텝 수를 바꿔 보세요. 화면의 이미지는 예시이며 실제 생성에는 ComfyUI 연결이 필요합니다.",
+        "브라우저에서 프롬프트, 화면 비율, 스텝 수를 바꿔 보세요. 화면의 이미지는 예시이며 실제 이미지는 스튜디오의 로컬 엔진으로 생성할 수 있습니다.",
       ],
       [
         "직접 바꾼 노드가 다음 대화에도 반영되나요?",
@@ -447,7 +447,7 @@ export const locales = {
       ],
       [
         "GPU는 언제 사용하나요?",
-        "실행을 확인하면 연결된 ComfyUI로 작업을 보냅니다. 노드 편집과 연결 검사는 오프라인에서도 가능합니다.",
+        "실행을 확인하면 로컬 엔진이나 기존 ComfyUI 서버로 작업을 보냅니다. 노드 편집과 연결 검사는 오프라인에서도 가능합니다.",
       ],
       [
         "이전 작품에서 다시 시작할 수 있나요?",
@@ -565,7 +565,7 @@ export const locales = {
     questions: [
       [
         "¿Puedo probarlo sin instalar nada?",
-        "Puedes probar el texto, la proporción y los pasos en el navegador. Las imágenes son ejemplos. Para generar otras, conecta tu propia instancia de ComfyUI.",
+        "Puedes probar el texto, la proporción y los pasos en el navegador. Las imágenes son ejemplos. Puedes generar las tuyas con el motor local del estudio.",
       ],
       [
         "¿Qué pasa si cambio un nodo a mano?",
@@ -577,7 +577,7 @@ export const locales = {
       ],
       [
         "¿Cuándo se usa la GPU?",
-        "El estudio envía el flujo a tu instancia de ComfyUI cuando confirmas la ejecución. Puedes editar nodos y comprobar conexiones sin conexión.",
+        "Cuando confirmas la ejecución, el estudio usa el motor local o tu servidor de ComfyUI. Puedes editar nodos y comprobar conexiones sin conexión.",
       ],
       [
         "¿Puedo retomar una imagen anterior?",

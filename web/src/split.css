@@ -1017,3 +1017,111 @@ dialog .inspiration {
     height: 80px;
   }
 }
+
+.runtime {
+  background: var(--surface-hover);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 18px;
+}
+.runtime .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.runtime small, .runtime li {
+  color: #9b9faa;
+}
+.runtime ol {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+}
+.runtime li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  font-size: 12px;
+  padding-top: 7px;
+  border-top: 2px solid var(--line);
+}
+.runtime li.active {
+  border-color: #409bfe;
+  color: #a8d1ff;
+}
+.runtime p {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.native .canvas-bar {
+  flex-wrap: wrap;
+  height: auto;
+  padding: 6px 10px;
+}
+.native-state, .revision-list button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.native-state {
+  color: #a8b6c4;
+  white-space: nowrap;
+}
+.native-state svg {color: #65c3ff}
+.revision-list {
+  margin: 12px 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.revision-list button {
+  width: 100%;
+  padding: 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.revision-list button[aria-pressed=true], .revision-list button:hover {
+  background: var(--surface-hover);
+  color: #8dcaff;
+}
+.revision-list .cut { flex: 1 }
+.revision-link { color: #8dcaff; display: inline-flex }
+.modal details {margin: 12px 0}
+.modal summary {cursor:pointer}
+.modal pre {max-height:200px; overflow:auto; padding:12px; background:#141518}
+@container (max-width: 640px) {
+  .native-state {display:none}
+}
+
+.library nav {
+  display: flex;
+  flex-direction: row;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.library nav button {
+  flex: 1;
+  justify-content: center;
+  padding: 10px 2px;
+  color: #9ca4b0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.library nav button[aria-pressed=true] {color:#bee2ff;border-color:#469ef8}
+.library input { flex: 1; min-width: 0 }
+.library code {color:#aad8ff}
+.resource-list {max-height: 36vh; overflow:auto; margin: 14px 0}
+.resource {
+  display: flex;
+  align-items:center;
+  gap:10px;
+  padding:12px 0;
+  border-bottom:1px solid var(--line);
+}
+.resource>div { flex:1; min-width:0 }
+.resource small {display:block; margin-top:4px; color:#9ca4b0}
+.resource select { max-width: 32%; font-size:12px }
+.library .revision-link {gap:5px;align-items:center}
