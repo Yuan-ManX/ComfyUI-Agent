@@ -29,14 +29,16 @@ Save a change on the canvas and the Agent picks up where you left off.
 
 ## Quick start
 
-With **Node.js 22.19+** and **npm 10+**, run these commands from the repository root.
+Install **Node.js 22.19+**, **npm 10+** and **uv** or **Python 3.11**. Run from the repository root.
 
 ```sh
 npm ci
 npm start
 ```
 
-Open the [studio](http://localhost:4000). The API runs on port `7000`. The studio interface is in Chinese. **Local mode works without a model key or a running ComfyUI server.**
+Open the [studio](http://localhost:4000). The Chinese-language studio runs on port `4000` and the API on `7000`. **The studio starts its own ComfyUI engine.** On first launch it downloads and verifies the [ComfyUI v0.49.0 source](https://github.com/Comfy-Org/ComfyUI/tree/v0.49.0) and installs Python packages in `data/engine/`. You can edit while it installs. No model key is required.
+
+**macOS desktop** Install Xcode Command Line Tools and uv, then run `npm run desktop:build` to create `desktop/dist/ComfyUI-Agent.app`. The app can reuse a running studio. When launched independently it keeps its own data under Application Support. Press ⌘D to open the data folder.
 
 Try these messages in order in a new chat.
 
@@ -60,25 +62,27 @@ With a language model connected, try these follow-up prompts on scenes from the 
 
 ### Inside the studio
 
-- **Start with your own work.** Import a ComfyUI API workflow from the chat toolbar. Connect ComfyUI to upload a source image for image-to-image generation.
-- **Target a node.** Select KSampler on the [canvas](web/screenshots/canvas.png) and choose **交给 Agent 修改**. The composer fills in the node ID and current step count. Edit the number and send.
-- **Check before rendering.** Switch to **诊断** for read-only analysis. With ComfyUI connected, check installed nodes, required inputs, port types and available checkpoints.
-- **Revisit a result.** Confirm each run and track it in **任务队列**. Find the revision number in **作品库**, open its conversation and select it under **版本**. Save it as a new revision to keep later edits intact.
+- **Start with your own work.** Import a ComfyUI API workflow from the chat toolbar. Once the engine is ready, upload a source image for image-to-image generation.
+- **Target a node.** Switch to **工作流**, select KSampler on the [canvas](web/screenshots/canvas.png) and choose **交给 Agent 修改**. The composer fills in the node ID and current step count. Edit the number and send.
+- **Check before rendering.** Switch to **诊断** for read-only analysis. With the engine running, check installed nodes, required inputs, port types and available checkpoints.
+- **Revisit a result.** Track studio and embedded native runs in **任务队列**. Click the revision in **作品库** to inspect its nodes, parameters and outputs. Restore an earlier version as a new revision.
 
 ## Setup
 
 Create `.env` in the repository root or copy `.env.example` to get started. Set only the options you need and restart the studio.
 
-- **Image generation** Start ComfyUI at `http://127.0.0.1:8188` or set `COMFY_URL`. Choose a compatible checkpoint and confirm the run.
+- **Image generation** Place a compatible checkpoint in `data/comfyui/models/checkpoints/`, refresh the model list and select it in the loader node. Model weights are separate. Use `COMFY_DEVICE=cpu` to force CPU execution.
 - **Natural-language editing** Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for an OpenAI-compatible model with streaming and tool calling. The Agent can look up custom nodes, edit inputs and rewire connections.
-- **Native ComfyUI editor** Copy [agent_bridge](comfyui/agent_bridge) into ComfyUI’s `custom_nodes/` and restart ComfyUI. Use **发送到原生画布** to send the graph and **读取到 Agent** to bring your changes back.
+- **Native ComfyUI editor** The native canvas opens by default when the local engine is ready. Agent edits appear automatically. Use **读取到 Agent** to save manual changes as a new revision.
+- **Local resources** Place `.safetensors` models, single-file `.py` nodes or plugin folders with `__init__.py` in `data/comfyui/inbox/`. Scan and install them under **模型与节点 → 待安装**. Only enable trusted code. Install plugin dependencies separately and restart the engine.
+- **Optional modes** Set `COMFY_MODE=editor` to skip engine setup, or set `COMFY_URL` to reuse an existing server. For external canvas sync, install [agent_bridge](comfyui/agent_bridge) in its `custom_nodes/` directory and restart it.
 
 ## FAQ
 
 <details>
 <summary><strong>Can I test a run without downloading model weights?</strong></summary>
 
-Yes. Connect ComfyUI, send `/demo` in a new chat and confirm the run. A two-node workflow produces a solid-color image to test the queue and image return path.
+Yes. When the engine is ready, send `/demo` in a new chat and confirm the run. A two-node workflow produces a solid-color image to test the queue and image return path.
 
 </details>
 
