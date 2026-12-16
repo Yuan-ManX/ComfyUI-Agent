@@ -1,4 +1,10 @@
 import { createServer } from "./server.ts"
-const { app } = createServer()
-await app.listen({ host: "127.0.0.1", port: 7000 })
-for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => void app.close())
+try {
+  const { app, comfy } = createServer()
+  await app.listen({ host: "127.0.0.1", port: 7000 })
+  comfy.runtime.start()
+  for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => void app.close())
+} catch {
+  console.error("Studio API startup failed. Check configuration, database and API port.")
+  process.exit(1)
+}
