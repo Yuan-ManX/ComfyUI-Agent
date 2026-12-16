@@ -82,7 +82,7 @@ export function sessions(app: FastifyInstance, { cfg, store, comfy, jobs }: Serv
       )
       emit({ type: "done", session })
     } catch (error) {
-      r.log.warn({ session: key, aborted: signal.aborted }, "incomplete turn")
+      r.log.warn({ aborted: signal.aborted }, "incomplete turn")
       emit({ type: "error", value: signal.aborted ? "请求超时或已停止" : messageOf(error) })
     } finally {
       active.delete(key)
