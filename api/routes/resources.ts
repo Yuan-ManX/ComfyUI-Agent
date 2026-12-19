@@ -4,7 +4,7 @@ import { Problem } from "../errors.ts"
 import { Resources } from "../services/resources.ts"
 
 export function resources(app: FastifyInstance, { cfg, comfy, store }: Services) {
-  if (cfg.engine !== "managed" || cfg.host !== "127.0.0.1" || cfg.origin) return
+  if (!cfg.localWorkspace) return
   const library = new Resources()
   async function idle() {
     if (store.pending().length) throw new Problem(409, "请等待工作台任务完成")

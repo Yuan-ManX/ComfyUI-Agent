@@ -7,13 +7,7 @@ import { sensitive } from "../../agent/privacy.ts"
 import { Problem } from "../errors.ts"
 
 export function studio(app: FastifyInstance, { cfg, store, comfy, jobs }: Services) {
-  app.get("/api/status", async (r) => {
-    const status = await comfy.status()
-    // The native editor rejects cross-site frame loads. Match the studio's loopback hostname.
-    if (status.version && r.hostname === "localhost")
-      status.comfyUI = status.comfy.replace("127.0.0.1", "localhost")
-    return status
-  })
+  app.get("/api/status", () => comfy.status())
   app.post("/api/engine/retry", async () => {
     if (comfy.runtime.phase !== "failed" || !comfy.runtime.start())
       throw new Problem(409, "当前无需重试")

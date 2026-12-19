@@ -13,38 +13,29 @@ export class Comfy {
   readonly runtime: Runtime
   constructor(
     private cfg: Config,
-    runtime = new Runtime(cfg),
+    runtime = new Runtime(),
   ) {
     this.runtime = runtime
   }
   private async request(path: string, init: RequestInit = {}, timeout = 15000) {
     const phase = this.runtime.phase
-    if (phase !== "external" && phase !== "ready" && !(phase === "starting" && path === "/system_stats"))
+    if (phase !== "ready" && !(phase === "starting" && path === "/studio/ready"))
       throw new Problem(503, engineLabels[phase] + "，请查看工作台设置")
     try {
-      const response = await fetch(this.cfg.comfy + path, {
+      const response = await this.runtime.request(path, {
         ...init,
         redirect: "error",
         signal: AbortSignal.timeout(timeout),
-        headers: {
-          ...init.headers,
-          ...(this.cfg.comfyKey ? { Authorization: "Bearer " + this.cfg.comfyKey } : {}),
-        },
       })
       if (!response.ok) {
         // Upstream bodies can contain input values, credentials and filesystem paths.
         await response.body?.cancel()
-        throw new Problem(502, "ComfyUI 请求失败（" + response.status + "），请检查引擎状态与请求参数")
+        throw new Problem(502, "内置引擎请求失败（" + response.status + "），请检查引擎状态与请求参数")
       }
       return response
     } catch (e) {
       if (e instanceof Problem) throw e
-      throw new Problem(
-        503,
-        phase === "external"
-          ? "连接 ComfyUI 失败，请检查服务和 COMFY_URL"
-          : "本地引擎暂不可用，请查看工作台设置",
-      )
+      throw new Problem(503, "内置引擎暂不可用，请查看工作台设置")
     }
   }
   private async json<T>(path: string, init?: RequestInit, timeout?: number): Promise<T> {
@@ -52,40 +43,30 @@ export class Comfy {
     try {
       return (await response.json()) as T
     } catch {
-      throw new Problem(502, "ComfyUI 返回了无效数据")
+      throw new Problem(502, "内置引擎返回了无效数据")
     }
   }
   async status(): Promise<Status> {
     const status = {
-      resources: this.cfg.engine === "managed" && !this.cfg.origin && this.cfg.host === "127.0.0.1",
-      version: this.cfg.engine === "managed" ? version : undefined,
+      resources: this.cfg.localWorkspace,
+      version,
       model: this.cfg.key ? (sensitive(this.cfg.model, this.cfg, true) ? "LLM" : this.cfg.model) : null,
-      comfy: new URL(this.cfg.comfy).origin,
-      comfyUI: this.cfg.comfyUI,
     }
+    const pipe = this.runtime.pipe
     try {
-      const data = await this.json<{
-        system?: { comfyui_version?: string }
-        devices?: { name: string }[]
-      }>("/system_stats", {}, 2200)
+      const data = await this.json<{ engine: string; version: string }>("/studio/ready", {}, 2200)
       if (
-        this.cfg.engine === "managed" &&
-        (data.system?.comfyui_version !== version || this.runtime.phase === "failed")
+        data.engine !== "embedded" ||
+        data.version !== version ||
+        this.runtime.pipe !== pipe ||
+        this.runtime.phase === "failed"
       )
-        throw new Error("Local ComfyUI is unavailable")
+        throw Error("Embedded engine unavailable")
       if (this.runtime.phase === "starting") this.runtime.phase = "ready"
-      return {
-        ...status,
-        phase: this.runtime.phase,
-        online: true,
-        device:
-          data.devices?.[0]?.name && !sensitive(data.devices[0].name, this.cfg, true)
-            ? data.devices[0].name
-            : "",
-      }
+      return { ...status, phase: this.runtime.phase, online: true }
     } catch {
-      if (this.runtime.phase === "ready") this.runtime.phase = "starting"
-      return { ...status, phase: this.runtime.phase, online: false, device: "" }
+      if (pipe === this.runtime.pipe && this.runtime.phase === "ready") this.runtime.phase = "starting"
+      return { ...status, phase: this.runtime.phase, online: false }
     }
   }
   invalidate() {
@@ -109,26 +90,13 @@ export class Comfy {
   async diagnose(graph: Graph) {
     const catalog = await this.catalog().catch(() => undefined)
     const issues = inspect(graph, catalog)
-    const missing = Object.values(graph)
-      .map((n) => n.class_type)
-      .filter((t) => catalog && !Object.hasOwn(catalog, t))
-    if (missing.length) {
-      const map = await this.json<Record<string, [string[], unknown]>>(
-        "/customnode/getmappings?mode=local",
-        {},
-        4000,
-      ).catch(() => null)
-      if (map)
-        for (const [pack, [nodes]] of Object.entries(map)) {
-          const found = nodes.filter((n) => missing.includes(n))
-          if (found.length) issues.push(found.join(", ") + " 可在 Manager 中检查节点包 " + pack)
-        }
-    }
+    if (catalog && Object.values(graph).some((n) => !Object.hasOwn(catalog, n.class_type)))
+      issues.push("请到工作台「模型与节点」中检查缺失节点的安装和启用状态")
     return { online: !!catalog, issues }
   }
   async submit(graph: Graph) {
-    if (this.cfg.engine === "external" && sensitive(JSON.stringify(graph), this.cfg, true))
-      throw new Problem(400, "工作流包含本地路径或敏感数据，已阻止提交至外部引擎。")
+    if (sensitive(JSON.stringify(graph), this.cfg, true))
+      throw new Problem(400, "工作流包含本地路径或敏感数据，已阻止提交。")
     const issues = inspect(graph, await this.catalog(true))
     if (issues.length) throw new Problem(422, issues.slice(0, 10).join("\n"))
     const result = await this.json<{ prompt_id: string }>(
@@ -140,14 +108,13 @@ export class Comfy {
       },
       30000,
     )
-    if (!jobId.safeParse(result.prompt_id).success) throw new Problem(502, "ComfyUI 未返回有效的任务 ID")
+    if (!jobId.safeParse(result.prompt_id).success) throw new Problem(502, "内置引擎未返回有效的任务 ID")
     return result.prompt_id
   }
   queue() {
     return this.json<{ queue_running: unknown[][]; queue_pending: unknown[][] }>("/queue")
   }
   async nativeGraph(id: string) {
-    if (this.cfg.engine !== "managed") throw new Problem(403, "仅支持本地引擎")
     const queue = await this.queue()
     const item =
       [...queue.queue_running, ...queue.queue_pending].find((row) => row[1] === id) ??

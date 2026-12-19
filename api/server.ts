@@ -1,3 +1,4 @@
+import { canvasServer } from "../comfyui/transport.ts"
 import Fastify from "fastify"
 import { timingSafeEqual, createHash } from "node:crypto"
 import { ZodError } from "zod"
@@ -13,7 +14,10 @@ import { studio } from "./routes/studio.ts"
 export type Services = { cfg: Config; store: Store; comfy: Comfy; jobs: Jobs }
 const hash = (v: string) => createHash("sha256").update(v).digest()
 export function createServer(cfg = config(), logger = true) {
+  const comfy = new Comfy(cfg)
+  const ticket = crypto.randomUUID()
   const app = Fastify({
+    serverFactory: (handler) => canvasServer(handler, comfy.runtime, ticket),
     logger: logger
       ? {
           level: "info",
@@ -29,7 +33,6 @@ export function createServer(cfg = config(), logger = true) {
     bodyLimit: 2 * 1024 * 1024,
   })
   const store = new Store(cfg.db)
-  const comfy = new Comfy(cfg)
   const jobs = new Jobs(store, comfy)
   const services = { cfg, store, comfy, jobs }
   const origins = new Set([
@@ -51,6 +54,8 @@ export function createServer(cfg = config(), logger = true) {
     if (r.url === "/api/health") return
     if (cfg.token && !timingSafeEqual(hash("Bearer " + cfg.token), hash(r.headers.authorization || "")))
       throw new Problem(401, "请输入工作区访问令牌")
+    if (r.url === "/api/status" && cfg.localWorkspace)
+      res.header("set-cookie", "studio_canvas=" + ticket + "; HttpOnly; SameSite=Strict; Path=/canvas/")
     if (r.method !== "GET" && r.headers["x-comfy-agent"] !== "1")
       throw new Problem(403, "缺少工作区请求标识")
   })
@@ -70,7 +75,7 @@ export function createServer(cfg = config(), logger = true) {
     req.log.error("request failed")
     return reply.code(500).send({ error: "服务异常", requestId: req.id })
   })
-  app.get("/api/health", () => ({ ok: true, service: "ComfyUI-Agent" }))
+  app.get("/api/health", () => ({ ok: true, service: "ComfyUI-Agent", engine: "embedded" }))
   sessions(app, services)
   studio(app, services)
   resources(app, services)

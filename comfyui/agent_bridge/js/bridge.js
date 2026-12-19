@@ -23,6 +23,14 @@ app.registerExtension({
     const reply = (type, payload = {}) => {
       if (host) window.parent.postMessage({ channel, type, ...payload }, host)
     }
+    // Send only the selected ID. Editable values come from the saved studio graph.
+    function selection(type) {
+      const nodes = Object.values(app.canvas?.selected_nodes || {})
+      reply(type, { session: context, node: nodes.length === 1 ? String(nodes[0].id) : null })
+    }
+    const reflect = () => requestAnimationFrame(() => selection("selection"))
+    window.addEventListener("pointerup", reflect, true)
+    window.addEventListener("keyup", reflect, true)
     const snapshot = async () => (await app.graphToPrompt()).output
     // The queue response is authoritative. Never resubmit a native run through the studio.
     if (api?.queuePrompt) {
@@ -93,8 +101,8 @@ app.registerExtension({
       return true
     }
 
-    let fontThreshold
-    function fit() {
+    let fontThreshold, templateLayout
+    function fit(layout = false) {
       const canvas = app.canvas
       const nodes = app.graph?.nodes
       if (!canvas?.ds?.fitToBounds || !nodes?.length) return
@@ -103,7 +111,7 @@ app.registerExtension({
         fontThreshold ??= canvas.min_font_size_for_lod
         canvas.min_font_size_for_lod = nodes.length <= 12 ? 0 : fontThreshold
       }
-      // Use a compact four-column layout for the studio's seven-node starter.
+      // Keep the template legible in the smaller embedded viewport.
       const ordered = Array.from({ length: 7 }, (_, i) => app.graph.getNodeById(i + 1))
       const template = [
         "CheckpointLoaderSimple",
@@ -114,28 +122,68 @@ app.registerExtension({
         "VAEDecode",
         "SaveImage",
       ]
-      if (nodes.length === 7 && ordered.every((node, i) => node?.type === template[i])) {
+      const width = canvas.canvas.clientWidth
+      if (!width) return
+      const tier = width < 580 ? 2 : width < 1100 ? 3 : 4
+      const positions = () => key(nodes.map((n) => [n.id, ...n.pos]))
+      // Only reflow an untouched starter. Keep manual node positioning across resizes.
+      if (layout) templateLayout = undefined
+      if (
+        nodes.length === 7 &&
+        ordered.every((node, i) => node?.type === template[i]) &&
+        (layout ||
+          (templateLayout && tier !== templateLayout.tier && positions() === templateLayout.positions))
+      ) {
         const [model, positive, negative, latent, sampler, decode, save] = ordered
         let x = 0
-        for (const column of [[model], [positive, negative, latent], [sampler], [decode, save]]) {
-          let y = -column.reduce((sum, n) => sum + n.size[1] + 80, 0) / 2
+        const columns =
+          tier === 2
+            ? [
+                [model, positive, negative, latent],
+                [sampler, decode, save],
+              ]
+            : tier === 3
+              ? [
+                  [model, positive, negative],
+                  [sampler, latent],
+                  [decode, save],
+                ]
+              : [[model], [positive, negative, latent], [sampler], [decode, save]]
+        positive.color = "#25483d"
+        positive.bgcolor = "#1c302c"
+        negative.color = "#513344"
+        negative.bgcolor = "#32242d"
+        sampler.color = "#29476c"
+        model.color = "#40365b"
+        for (const column of columns) {
+          let y = -column.reduce((sum, n) => sum + n.size[1] + 68, 0) / 2
           for (const node of column) {
             node.pos = [x, y]
-            y += node.size[1] + 80
+            y += node.size[1] + 68
           }
-          x += Math.max(...column.map((n) => n.size[0])) + 78
+          x += Math.max(...column.map((n) => n.size[0])) + 68
         }
+        templateLayout = { tier, positions: positions() }
       }
-      const x = Math.min(...nodes.map((n) => n.pos[0])) - 160
-      const y = Math.min(...nodes.map((n) => n.pos[1])) - 120
+      const left = Math.min(...nodes.map((n) => n.pos[0]))
       const right = Math.max(...nodes.map((n) => n.pos[0] + n.size[0])) + 60
+      // The native tool rail occupies screen space even when the graph is zoomed out.
+      const x = left - Math.max(160, ((right - left) * 80) / Math.max(1, width - 80))
+      const y = Math.min(...nodes.map((n) => n.pos[1])) - 120
       const bottom = Math.max(...nodes.map((n) => n.pos[1] + n.size[1])) + 60
       canvas.ds.fitToBounds([x, y, right - x, bottom - y], {
-        zoom: Math.min(0.98, (right - x) / Math.max(canvas.canvas.clientWidth, 1)),
+        zoom: Math.min(0.98, (right - x) / width),
       })
       canvas.setDirty(true, true)
     }
 
+    let resizeTimer
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer)
+      resizeTimer = setTimeout(() => {
+        if (context && !busy) fit()
+      }, 160)
+    })
     window.addEventListener("message", async ({ source, origin, data }) => {
       if (source !== window.parent || !allowed.has(origin) || data?.channel !== channel) return
       const { type, id, graph, session } = data
@@ -144,6 +192,8 @@ app.registerExtension({
         return reply("ready", { live: true })
       }
       if (host !== origin) return
+      if (type === "fit") return fit()
+      if (type === "target") return selection("target")
       if (type === "saved" && pendingRead?.id === id) {
         baseline = key(pendingRead.graph)
         previous = pendingRead.graph
@@ -164,7 +214,7 @@ app.registerExtension({
           return reply("conflict", { id })
         if (type === "push" || context?.id !== session?.id || !patch(graph)) {
           await app.loadApiJson(structuredClone(graph), "agent-workflow.json")
-          requestAnimationFrame(() => requestAnimationFrame(fit))
+          requestAnimationFrame(() => requestAnimationFrame(() => fit(true)))
         }
         previous = graph
         context = session

@@ -87,6 +87,7 @@ export function inspect(g: Graph, catalog?: Catalog): string[] {
     if (type === "CheckpointLoaderSimple" && !inputs.ckpt_name)
       issues.add(label + "请选择 Checkpoint 模型")
     for (const [field, value] of Object.entries(inputs)) {
+      if (type === "CheckpointLoaderSimple" && field === "ckpt_name" && !value) continue
       const spec = info?.input.required?.[field] ?? info?.input.optional?.[field]
       const expected = spec?.[0]
       const loc = label + field
