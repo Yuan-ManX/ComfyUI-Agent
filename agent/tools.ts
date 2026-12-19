@@ -66,7 +66,7 @@ export function workspace(initial: Graph, o: Options, comfy: Comfy, preview?: (g
     {
       name: "validate",
       label: "校验工作流",
-      description: "Check draft links, cycles, required ports, missing nodes and Manager packages.",
+      description: "Check draft links, cycles, required ports and nodes against the built-in engine.",
       parameters: obj({}),
       async execute() {
         return result(await comfy.diagnose(draft))

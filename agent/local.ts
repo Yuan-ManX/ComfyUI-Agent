@@ -60,15 +60,10 @@ export async function local(
     return { text: "运行中 " + q.queue_running.length + " · 等待中 " + q.queue_pending.length }
   }
   if (text === "/status") {
-    tool("查询设备")
+    tool("检查内置引擎")
     const s = await comfy.status()
     return {
-      text:
-        s.phase === "external"
-          ? s.online
-            ? "ComfyUI 已连接 " + s.device
-            : "ComfyUI 未连接"
-          : engineLabels[s.phase] + " " + s.device,
+      text: engineLabels[s.phase],
     }
   }
   const o = parse(text, values)

@@ -20,7 +20,7 @@ export function sensitive(text: string, cfg: Config, allowMedia = false) {
     localHost.test(plain) ||
     credential.test(plain) ||
     (!allowMedia && file.test(plain)) ||
-    [...identities, cfg.key, cfg.token, cfg.comfyKey].some(
+    [...identities, cfg.key, cfg.token].some(
       (v) => v && (plain.includes(v) || text.includes(JSON.stringify(v).slice(1, -1))),
     )
   )
