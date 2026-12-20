@@ -25,6 +25,18 @@ export function editNode(input: Graph, op: Operation) {
   return graph.parse(copy)
 }
 export function command(g: Graph, text: string) {
+  const direct = /^\/(copy|disconnect)\s+(\S+)\s+(\S+)$/.exec(text)
+  if (direct) {
+    const [, action, id, target] = direct
+    if (!Object.hasOwn(g, id)) throw new Problem(422, "节点不存在")
+    if (action === "copy") {
+      const next = key.parse(target)
+      if (Object.hasOwn(g, next)) throw new Problem(422, "节点编号已存在")
+      return graph.parse({ ...g, [next]: structuredClone(g[id]) })
+    }
+    if (!isLink(g[id].inputs[target])) throw new Problem(422, "这个输入没有连线")
+    return editNode(g, { kind: "set", id, field: target, value: null })
+  }
   const match = text.match(/^\/(set|connect|remove|add)\s+(\S+)(?:\s+(\S+)\s+([\s\S]+))?$/)
   if (match) {
     const [, action, id, field, raw] = match
@@ -53,4 +65,20 @@ export function command(g: Graph, text: string) {
     400,
     '命令示例：/set 5 steps 30、/add 8 PreviewImage {"images":["6",0]}、/connect 6 0 8 images、/remove 8',
   )
+}
+
+// All operations share one scratch graph. Nothing is published if any instruction fails.
+export function batch(input: Graph, lines: unknown) {
+  if (
+    !Array.isArray(lines) ||
+    !lines.length ||
+    lines.length > 50 ||
+    lines.some(
+      (line) => typeof line !== "string" || !/^\/(add|remove|set|connect|copy|disconnect)\s/.test(line),
+    )
+  )
+    throw new Problem(400, "请提供 1–50 条节点编辑指令组成的 JSON 数组")
+  let next = input
+  for (const line of lines) next = command(next, line)
+  return next
 }

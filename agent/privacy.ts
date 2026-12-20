@@ -5,21 +5,31 @@ import type { Graph } from "../shared/types.ts"
 import { Problem } from "../api/errors.ts"
 
 const localPath =
-  /(?:file:\/\/|\b[a-z]:[\\/]|\\\\[^\\\s]+\\|~\/|\/(?:Users|home|root|private|Volumes|mnt|media|var|tmp|opt|etc)\/)/i
+  /(?:file:\/\/|\b[a-z]:[\\/]|\\\\[^\\\s]+\\|~[\\/]|\/(?:Users|home|root|private|Volumes|mnt|media|var|tmp|opt|etc|srv|run|data)\/)/i
 const localHost =
-  /\b(?:localhost|(?:127\.\d+|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+)\b|\[::1\]/i
+  /\b(?:localhost|(?:127\.\d+|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+)\b|\b(?:169\.254|0\.0)\.\d+\.\d+\b|\[?(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):[0-9a-f:]+|\[::1\]/i
 const credential =
-  /(?:Bearer\s+\S+|-----BEGIN [\w ]*PRIVATE KEY-----|(?:api[_-]?key|password|authorization|secret|token)["']?\s*[:=]\s*["']?[^\s"'}]+|\b(?:sk-|gh[pousr]_)[\w-]{16,}|data:[^,\s]*;base64,)/i
-const file = /\.(?:safetensors|ckpt|gguf|pt|pth|onnx|png|webp|jpe?g|gif|mp4|wav|mp3|mov)\b/i
+  /(?:Bearer\s+\S+|(?:https?|postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?):\/\/[^\s/]+@|\b(?:AKIA|ASIA)[A-Z0-9]{16}|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}\b|-----BEGIN [\w ]*PRIVATE KEY-----|(?:api[_-]?key|password|authorization|secret|token|cookie|passwd|access[_-]?key)["']?\s*[:=]\s*["']?[^\s"'}]+|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|glpat-|hf_|npm_|AIza)[\w-]{16,}|data:[^,\s]*;base64,)/i
+const file =
+  /\.(?:safetensors|ckpt|gguf|pt|pth|onnx|png|webp|jpe?g|gif|mp4|wav|mp3|mov|flac|mkv|avi|webm|bin|sft|sqlite3?|db|pem|pfx)\b/i
+const personal = /[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+\b|\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b/i
 const identities = [homedir(), process.cwd(), hostname()].filter((s) => s.length > 3)
 
 export function sensitive(text: string, cfg: Config, allowMedia = false) {
-  const plain = text.replace(/\\+"/g, '"').replace(/\\+\//g, "/")
+  // Inspect escaped tool JSON, URL-encoded paths and mixed-width input without changing the request.
+  const plain = text
+    .normalize("NFKC")
+    .replace(/%([0-9a-f]{2})|\\+u00([0-9a-f]{2})/gi, (_, a, b) =>
+      String.fromCharCode(parseInt(a || b, 16)),
+    )
+    .replace(/\\+"/g, '"')
+    .replace(/\\+\//g, "/")
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
   return (
     localPath.test(plain) ||
     localHost.test(plain) ||
     credential.test(plain) ||
-    (!allowMedia && file.test(plain)) ||
+    (!allowMedia && (file.test(plain) || personal.test(plain))) ||
     [...identities, cfg.key, cfg.token].some(
       (v) => v && (plain.includes(v) || text.includes(JSON.stringify(v).slice(1, -1))),
     )
@@ -30,9 +40,9 @@ export function blocked() {
   return new Problem(400, "检测到本地信息或敏感内容，已阻止本轮模型请求。请移除相关内容或使用本地指令。")
 }
 
-const privateField = /(?:api[_-]?key|password|authorization|secret|token|cookie)$/i
+const privateField = /(?:api[_-]?key|password|authorization|secret|token|cookie|passwd|access[_-]?key)$/i
 const assetField =
-  /^(?:checkpoint|image|audio|video|filename_prefix|(?:ckpt|lora|vae|unet|clip\d*|model|control_net|style_model)_name|.*(?:path|file|directory|folder))$/i
+  /^(?:checkpoint|image|audio|video|filename_prefix|(?:ckpt|lora|vae|unet|clip\d*|model|control_net|style_model)_name|.*(?:path|file|directory|folder|filename|file_name|uri|url))$/i
 
 // Aliases live for one turn. A checkpoint reference cannot be resolved into a text prompt.
 export class References {
@@ -59,7 +69,10 @@ export class References {
         if (privateField.test(field) && value) throw blocked()
         return [
           field,
-          typeof value === "string" && assetField.test(field) ? this.alias(field, value) : value,
+          typeof value === "string" &&
+          (assetField.test(field) || this.ids.has(JSON.stringify([field, value])))
+            ? this.alias(field, value)
+            : value,
         ]
       }),
     )

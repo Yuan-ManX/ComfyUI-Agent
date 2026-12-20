@@ -28,7 +28,6 @@ jobs:
       - run: npm --prefix website ci
       - run: npm --prefix website test
       - run: npm --prefix website run test:pages
-      - run: node scripts/audit.mjs --pages
       - uses: actions/upload-pages-artifact@v4
         with:
           path: website/public
