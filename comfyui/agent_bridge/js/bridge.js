@@ -1,6 +1,6 @@
 import { app } from "../../scripts/app.js"
 
-const allowed = new Set(["http://localhost:4000", "http://127.0.0.1:4000"])
+const allowed = new Set(["http://localhost:6100", "http://127.0.0.1:6100"])
 const channel = "comfy-agent-v1"
 const key = (value) =>
   JSON.stringify(value, (_, v) =>
@@ -18,6 +18,20 @@ app.registerExtension({
   setup() {
     if (window.parent === window) return
     const api = window.comfyAPI?.api?.api
+    // Keep the native actions within reach beside the tool rail on narrow screens.
+    const style = document.createElement("style")
+    style.textContent = `
+      @media (max-width: 470px) {
+        .floating-panel:has(> .actionbar-container) {
+          max-width: calc(100vw - 82px);
+          overflow-x: auto;
+          overscroll-behavior-x: contain;
+          scrollbar-width: thin;
+        }
+        .actionbar-container { min-width: max-content }
+      }
+    `
+    document.head.append(style)
     let host, baseline, previous, context, pendingRead
     let busy = false
     const reply = (type, payload = {}) => {
@@ -31,6 +45,67 @@ app.registerExtension({
     const reflect = () => requestAnimationFrame(() => selection("selection"))
     window.addEventListener("pointerup", reflect, true)
     window.addEventListener("keyup", reflect, true)
+    window.addEventListener("keydown", (event) => {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog[open], [role=dialog]")
+      )
+        reply("escape")
+    })
+    // Draw a non-serialized preview only on an unmodified sample's output node.
+    let artwork
+    const clearArtwork = () => {
+      if (!artwork) return
+      const { node, draw, original, bitmap } = artwork
+      if (node.onDrawForeground === draw) node.onDrawForeground = original
+      bitmap.close()
+      artwork = undefined
+      app.canvas?.setDirty(true, true)
+    }
+    function decorate(sample, bitmap) {
+      const node = app.graph?.getNodeById(7)
+      if (
+        !node ||
+        node.type !== "SaveImage" ||
+        !sample?.startsWith("sample-") ||
+        context?.id !== sample ||
+        context.revision !== 0
+      )
+        return bitmap.close()
+      clearArtwork()
+      const original = node.onDrawForeground
+      function draw(ctx, ...args) {
+        original?.call(this, ctx, ...args)
+        if (node.flags?.collapsed || node.imgs?.length || !bitmap.width) return
+        const [width, height] = node.size
+        const w = width - 20,
+          h = height - 80
+        if (h < 40 || w < 40) return
+        const scale = Math.max(w / bitmap.width, h / bitmap.height)
+        ctx.save()
+        ctx.beginPath()
+        ctx.roundRect(10, 70, w, h, 7)
+        ctx.clip()
+        ctx.drawImage(
+          bitmap,
+          (width - bitmap.width * scale) / 2,
+          70 + (h - bitmap.height * scale) / 2,
+          bitmap.width * scale,
+          bitmap.height * scale,
+        )
+        ctx.fillStyle = "#070b12ba"
+        ctx.fillRect(18, height - 41, 76, 24)
+        ctx.fillStyle = "#fff"
+        ctx.font = "14px sans-serif"
+        ctx.textAlign = "center"
+        ctx.fillText("示例预览", 56, height - 24)
+        ctx.restore()
+      }
+      artwork = { node, draw, original, bitmap }
+      node.onDrawForeground = draw
+      app.canvas?.setDirty(true, true)
+    }
     const snapshot = async () => (await app.graphToPrompt()).output
     // The queue response is authoritative. Never resubmit a native run through the studio.
     if (api?.queuePrompt) {
@@ -38,6 +113,7 @@ app.registerExtension({
       api.queuePrompt = async (...args) => {
         const session = context
         const result = await submit(...args)
+        if (context === session) clearArtwork()
         if (result?.prompt_id && session) reply("queued", { job: result.prompt_id, session })
         return result
       }
@@ -50,6 +126,7 @@ app.registerExtension({
         if (busy || baseline === undefined) return
         try {
           const current = key(await snapshot())
+          if (!busy && current !== baseline) clearArtwork()
           if (!busy) reply("dirty", { value: current !== baseline })
         } catch {
           reply("dirty", { value: true })
@@ -135,6 +212,11 @@ app.registerExtension({
           (templateLayout && tier !== templateLayout.tier && positions() === templateLayout.positions))
       ) {
         const [model, positive, negative, latent, sampler, decode, save] = ordered
+        if (layout && context?.id?.startsWith("sample-") && !context.revision) {
+          save.setSize([save.size[0], Math.max(278, save.size[1])])
+          save.color = "#20506a"
+          decode.color = "#324558"
+        }
         let x = 0
         const columns =
           tier === 2
@@ -177,6 +259,55 @@ app.registerExtension({
       canvas.setDirty(true, true)
     }
 
+    // Keep the live command registry inside the editor. Expose only safe, searchable labels.
+    function commands() {
+      const items = app.extensionManager?.command?.commands ?? []
+      const result = []
+      for (const entry of items) {
+        try {
+          const id = entry.id
+          if (typeof id !== "string" || !/^[a-zA-Z0-9_.:-]{1,140}$/.test(id)) continue
+          const label = entry.menubarLabel || entry.label
+          result.push({
+            id,
+            label:
+              typeof label === "string" && /^[\p{L}\p{N} ._…()（）-]{1,72}$/u.test(label) ? label : "",
+          })
+        } catch {
+          /* A plugin may not have a label in the current view. */
+        }
+      }
+      return result
+    }
+
+    async function control(name, arg) {
+      const canvas = app.canvas
+      if (name === "focus") {
+        const node = app.graph.getNodeById(Number(arg))
+        if (!node || String(node.id) !== arg) throw Error()
+        canvas.selectNode(node)
+        const width = canvas.canvas.clientWidth
+        const height = canvas.canvas.clientHeight
+        const zoom = Math.min(1.2, (width - 96) / node.size[0], (height - 180) / (node.size[1] + 32))
+        if (zoom > 0) canvas.ds.changeScale(zoom)
+        canvas.centerOnNode(node)
+        // Center the node in the usable area, excluding the native left rail.
+        canvas.ds.offset[0] += 28 / canvas.ds.scale
+        selection("selection")
+      } else if (name === "layout") {
+        app.graph.arrange()
+        fit()
+      } else {
+        const id = name === "undo" ? "Comfy.Undo" : name === "redo" ? "Comfy.Redo" : arg
+        if (!commands().some((entry) => entry.id === id)) throw Error()
+        await app.extensionManager.command.execute(id, {
+          errorHandler: () => {
+            throw Error()
+          },
+        })
+      }
+    }
+
     let resizeTimer
     window.addEventListener("resize", () => {
       clearTimeout(resizeTimer)
@@ -192,9 +323,34 @@ app.registerExtension({
         return reply("ready", { live: true })
       }
       if (host !== origin) return
+      if (type === "cover" && data.bitmap instanceof ImageBitmap)
+        return decorate(data.sample, data.bitmap)
+      if (type === "control") {
+        if (busy || !context || context.id !== session?.id || context.revision !== session.revision)
+          return reply("controlError", { id })
+        if (data.name === "native") return reply("commands", { id, entries: commands() })
+        if (!["focus", "undo", "redo", "layout", "execute"].includes(data.name))
+          return reply("controlError", { id })
+        busy = true
+        try {
+          await control(data.name, data.arg)
+          reply("controlled", { id })
+        } catch {
+          reply("controlError", { id })
+        } finally {
+          busy = false
+          try {
+            reply("dirty", { value: key(await snapshot()) !== baseline })
+          } catch {
+            reply("dirty", { value: true })
+          }
+        }
+        return
+      }
       if (type === "fit") return fit()
       if (type === "target") return selection("target")
       if (type === "saved" && pendingRead?.id === id) {
+        clearArtwork()
         baseline = key(pendingRead.graph)
         previous = pendingRead.graph
         pendingRead = undefined
@@ -212,6 +368,7 @@ app.registerExtension({
         }
         if (type === "sync" && baseline !== undefined && key(await snapshot()) !== baseline)
           return reply("conflict", { id })
+        clearArtwork()
         if (type === "push" || context?.id !== session?.id || !patch(graph)) {
           await app.loadApiJson(structuredClone(graph), "agent-workflow.json")
           requestAnimationFrame(() => requestAnimationFrame(() => fit(true)))
