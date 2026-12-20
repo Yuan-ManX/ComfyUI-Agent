@@ -41,5 +41,9 @@ export const turn = z.strictObject({
   text: z.string().trim().min(1).max(12000),
   revision,
   initialGraph: graph.optional(),
+  selected: z
+    .string()
+    .regex(/^\d{1,16}$/)
+    .optional(),
   options: options.default({ mode: "agent" }),
 })

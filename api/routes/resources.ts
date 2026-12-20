@@ -21,6 +21,10 @@ export function resources(app: FastifyInstance, { cfg, comfy, store }: Services)
     comfy.invalidate()
     return result
   })
+  app.post("/api/engine/free", async () => {
+    await idle()
+    return comfy.free()
+  })
   app.post("/api/engine/restart", async () => {
     await idle()
     if (!(await comfy.runtime.restart())) throw new Problem(409, "引擎正在重启")

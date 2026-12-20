@@ -36,10 +36,10 @@ export function createServer(cfg = config(), logger = true) {
   const jobs = new Jobs(store, comfy)
   const services = { cfg, store, comfy, jobs }
   const origins = new Set([
-    "http://localhost:4000",
-    "http://127.0.0.1:4000",
-    "http://localhost:7000",
-    "http://127.0.0.1:7000",
+    "http://localhost:6100",
+    "http://127.0.0.1:6100",
+    "http://localhost:7100",
+    "http://127.0.0.1:7100",
   ])
   if (cfg.origin) origins.add(cfg.origin)
   const hosts = new Set(Array.from(origins, (o) => new URL(o).host))

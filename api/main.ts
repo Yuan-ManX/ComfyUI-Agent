@@ -1,7 +1,7 @@
 import { createServer } from "./server.ts"
 try {
   const { app, comfy } = createServer()
-  await app.listen({ host: "127.0.0.1", port: 7000 })
+  await app.listen({ host: "127.0.0.1", port: 7100 })
   comfy.runtime.start()
   for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => void app.close())
 } catch {

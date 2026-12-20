@@ -84,6 +84,32 @@ export class Comfy {
   async models() {
     return checkpoints(await this.json<Catalog>("/object_info/CheckpointLoaderSimple"))
   }
+  async choices(type: string, field: string) {
+    const catalog = await this.catalog()
+    if (
+      !Object.hasOwn(catalog, type) ||
+      /(?:secret|password|credential|authorization|cookie|token|api[_-]?key)/i.test(field)
+    )
+      return []
+    const input = catalog[type].input
+    const spec = input.required?.[field] ?? input.optional?.[field]
+    if (!Array.isArray(spec)) return []
+    const values: unknown = Array.isArray(spec[0])
+      ? spec[0]
+      : spec[0] === "COMBO"
+        ? (spec[1] as { options?: unknown })?.options
+        : []
+    return Array.isArray(values)
+      ? values.filter(
+          (v): v is string =>
+            typeof v === "string" &&
+            v.length > 0 &&
+            v.length <= 400 &&
+            !/^(?:[a-z]:|[\\/]|~)|[\r\n]/i.test(v) &&
+            !sensitive(v, this.cfg, true),
+        )
+      : []
+  }
   async choose() {
     return this.cfg.checkpoint || (await this.models().catch(() => []))[0] || ""
   }
@@ -110,6 +136,15 @@ export class Comfy {
     )
     if (!jobId.safeParse(result.prompt_id).success) throw new Problem(502, "内置引擎未返回有效的任务 ID")
     return result.prompt_id
+  }
+  async free() {
+    const response = await this.request("/free", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ unload_models: true, free_memory: true }),
+    })
+    await response.body?.cancel()
+    return { requested: true }
   }
   queue() {
     return this.json<{ queue_running: unknown[][]; queue_pending: unknown[][] }>("/queue")
