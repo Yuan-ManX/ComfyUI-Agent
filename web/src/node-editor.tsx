@@ -1,6 +1,10 @@
+import { offlineNodes } from "../../shared/starter"
+import { indexInputs } from "../../shared/graph"
+import { tr } from "./i18n.ts"
 import { useState, useEffect } from "react"
 import { X, Link2, Plus, Trash2 } from "lucide-react"
 import { withoutNode, isLink, type Graph } from "../../shared/types"
+import { editableFields } from "./workflow-tools"
 import { api, errorText } from "./api"
 
 type Spec = [string | string[], { default?: unknown; min?: number; options?: string[] }?]
@@ -15,30 +19,7 @@ function initial(spec: Spec) {
   if (type === "STRING" || type === "COMBO" || Array.isArray(type)) return ""
   return null
 }
-const basics: Record<string, Record<string, unknown>> = {
-  EmptyImage: { width: 512, height: 512, batch_size: 1, color: 0 },
-  ImageInvert: { image: null },
-  PreviewImage: { images: null },
-  SaveImage: { images: null, filename_prefix: "ComfyUI-Agent" },
-  LoadImage: { image: "" },
-  CLIPTextEncode: { text: "", clip: null },
-  VAEDecode: { samples: null, vae: null },
-  VAEEncode: { pixels: null, vae: null },
-  CheckpointLoaderSimple: { ckpt_name: "" },
-  EmptyLatentImage: { width: 1024, height: 1024, batch_size: 1 },
-  KSampler: {
-    model: null,
-    positive: null,
-    negative: null,
-    latent_image: null,
-    steps: 24,
-    seed: 42,
-    cfg: 7,
-    sampler_name: "euler",
-    scheduler: "normal",
-    denoise: 1,
-  },
-}
+const basics = offlineNodes()
 
 export function NodeEditor({
   graph,
@@ -48,7 +29,7 @@ export function NodeEditor({
   models,
   online,
   change,
-  ask,
+  editNode,
   report,
   startAdding,
   dismiss,
@@ -60,7 +41,7 @@ export function NodeEditor({
   models: string[]
   online: boolean
   change: (g: Graph, id: string) => void
-  ask: (prompt: string) => void
+  editNode: (id: string) => void
   report: (text: string) => void
   startAdding: boolean
   dismiss: () => void
@@ -89,16 +70,15 @@ export function NodeEditor({
   async function insert() {
     try {
       const type = name.trim()
-      if (!list.includes(type)) throw Error("请从已加载的节点类型中选择")
+      if (!list.includes(type)) throw Error(tr("请从已加载的节点类型中选择"))
       const def: Definition = online ? await loadDefinition(type) : { input: {} }
-      let id = 1
-      while (Object.hasOwn(graph, id)) id++
+      const id = indexInputs(graph).allocate()
       const inputs = !online
         ? structuredClone(basics[type])
         : Object.fromEntries(Object.entries(def.input.required || {}).map(([k, v]) => [k, initial(v)]))
       add(false)
       setName("")
-      change({ ...graph, [id]: { class_type: type, inputs } }, String(id))
+      change({ ...graph, [id]: { class_type: type, inputs } }, id)
     } catch (e) {
       report(errorText(e))
     }
@@ -113,20 +93,20 @@ export function NodeEditor({
   return (
     <div className="inspector fields">
       <div className="row">
-        <strong>{adding ? "节点库" : "节点参数"}</strong>
+        <strong>{adding ? tr("节点库") : tr("节点参数")}</strong>
         <div className="spacer" />
-        <button className="icon" aria-label="关闭参数" onClick={dismiss}>
+        <button className="icon" aria-label={tr("关闭参数")} onClick={dismiss}>
           <X />
         </button>
       </div>
       <button className="secondary" onClick={() => (adding ? add(false) : open())}>
         <Plus size={15} />
-        {adding ? "收起节点库" : "打开节点库"}
+        {adding ? tr("收起节点库") : tr("打开节点库")}
       </button>
       {adding && (
         <div className="fields">
           <input
-            placeholder="输入节点名称"
+            placeholder={tr("输入节点名称")}
             list="types"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -140,7 +120,7 @@ export function NodeEditor({
               ))}
           </datalist>
           <button className="primary" onClick={insert}>
-            插入节点
+            {tr("插入节点")}
           </button>
         </div>
       )}
@@ -152,7 +132,7 @@ export function NodeEditor({
             </strong>
             <div className="spacer" />
             <button
-              aria-label="移除节点"
+              aria-label={tr("移除节点")}
               className="icon"
               disabled={Object.keys(graph).length <= 1}
               onClick={remove}
@@ -160,23 +140,11 @@ export function NodeEditor({
               <Trash2 />
             </button>
           </div>
-          <button
-            className="secondary"
-            onClick={() => {
-              const field =
-                Object.keys(node.inputs).find((k) => k === "steps") ||
-                Object.keys(node.inputs).find((k) => !isLink(node.inputs[k])) ||
-                Object.keys(node.inputs)[0]
-              ask(
-                "/set " +
-                  selected +
-                  " " +
-                  (field ? field + " " + JSON.stringify(node.inputs[field]) : ""),
-              )
-            }}
-          >
-            交给 Agent 修改
-          </button>
+          {!!editableFields(node).length && (
+            <button className="secondary" onClick={() => editNode(selected)}>
+              {tr("交给 Agent 修改")}
+            </button>
+          )}
           {Object.entries(node.inputs).map(([name, value]) => {
             const update = (v: unknown) => {
               change(
@@ -189,7 +157,7 @@ export function NodeEditor({
             const choicesForInput = name === "ckpt_name" ? models : choices(spec)
             return (
               <div className="port" key={key}>
-                <button title="编辑输入连接" onClick={() => link(key)}>
+                <button title={tr("编辑输入连接")} onClick={() => link(key)}>
                   {name}
                   <Link2 size={14} />
                 </button>
@@ -204,12 +172,12 @@ export function NodeEditor({
                     }}
                   >
                     <select
-                      aria-label="来源节点"
+                      aria-label={tr("来源节点")}
                       name="source"
                       required
                       defaultValue={isLink(value) ? value[0] : ""}
                     >
-                      <option value="">选择来源节点</option>
+                      <option value="">{tr("选择来源节点")}</option>
                       {Object.entries(graph)
                         .filter(([id]) => id !== selected)
                         .map(([id, n]) => (
@@ -219,7 +187,7 @@ export function NodeEditor({
                         ))}
                     </select>
                     <label>
-                      输出序号（从 0 开始）
+                      {tr("输出序号（从 0 开始）")}
                       <input
                         type="number"
                         min={0}
@@ -228,7 +196,7 @@ export function NodeEditor({
                         required
                       />
                     </label>
-                    <button className="secondary">连接</button>
+                    <button className="secondary">{tr("连接")}</button>
                     {isLink(value) && (
                       <button
                         type="button"
@@ -237,17 +205,18 @@ export function NodeEditor({
                           edit("")
                         }}
                       >
-                        断开连接
+                        {tr("断开连接")}
                       </button>
                     )}
                   </form>
                 ) : isLink(value) ? (
                   <button onClick={() => link(key)}>
-                    来自 #{value[0]} · 输出 {value[1]}
+                    {tr("来自 #")}
+                    {value[0]} {tr("· 输出")} {value[1]}
                   </button>
                 ) : value === null ? (
                   <button className="accent" onClick={() => link(key)}>
-                    请选择来源节点
+                    {tr("请选择来源节点")}
                   </button>
                 ) : typeof value === "number" ? (
                   <input
@@ -281,7 +250,9 @@ export function NodeEditor({
                     />
                   )
                 ) : (
-                  <small>{JSON.stringify(value)} · 请使用 JSON 编辑</small>
+                  <small>
+                    {JSON.stringify(value)} {tr("· 请使用 JSON 编辑")}
+                  </small>
                 )}
                 {choicesForInput && (
                   <datalist id={"choices-" + key}>
