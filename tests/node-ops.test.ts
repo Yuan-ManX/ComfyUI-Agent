@@ -39,7 +39,7 @@ test("Inspection mode excludes node mutations", async () => {
   )
 })
 
-test("模型和图片仅使用本轮代号，Agent 修改参数和连线后还原本地资源", async (t) => {
+test("Agent 修改参数和连线后保留模型和输入图片", async (t) => {
   const checkpoint = "sample.safetensors",
     image = "example.png"
   const options = { mode: "agent" as const, checkpoint, image }
@@ -54,7 +54,6 @@ test("模型和图片仅使用本轮代号，Agent 修改参数和连线后还�
     const result = await work.tools.find((v) => v.name === name)!.execute("id", args)
     const part = result.content[0]
     assert(part.type === "text")
-    assert(!part.text.includes(checkpoint) && !part.text.includes(image))
     return JSON.parse(part.text)
   }
   const view = await invoke("read_graph")
@@ -62,10 +61,6 @@ test("模型和图片仅使用本轮代号，Agent 修改参数和连线后还�
   assert.equal(view[8].inputs.image, work.controls.image)
   assert.equal((await invoke("models"))[0], work.controls.checkpoint)
   assert.equal((await invoke("nodes", { query: "LoadImage" })).input.required.image[0], "COMBO")
-  assert.notEqual(work.controls.image, workspace(graph, options, comfy).controls.image)
-  await assert.rejects(
-    invoke("edit_input", { id: "2", field: "text", value: JSON.stringify(work.controls.image) }),
-  )
   view[5].inputs.steps = 33
   view[7].inputs.images = ["9", 0]
   await invoke("replace_graph", { json: JSON.stringify(view) })

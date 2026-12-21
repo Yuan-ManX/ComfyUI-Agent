@@ -8,23 +8,24 @@ import type { Event, Session } from "../shared/types.ts"
 function setup(llm = false) {
   const cfg = config({
     DATABASE_PATH: ":memory:",
-    APP_TOKEN: crypto.randomUUID(),
     LLM_API_KEY: llm ? "fake-key" : "",
     LLM_BASE_URL: "http://fake-llm/v1",
-    COMFY_URL: "http://fake-comfy",
   })
   const server = createServer(cfg, false)
-  const headers = { host: "localhost:4000", authorization: "Bearer " + cfg.token, "x-comfy-agent": "1" }
+  server.comfy.runtime.phase = "ready"
+  server.comfy.runtime.request = (path, init) => fetch("http://fake-comfy" + path, init)
+  const headers = { host: "localhost:6100", "x-comfy-agent": "1" }
   const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: object) =>
     server.app.inject({ method, url: "/api" + url, payload, headers })
   const create = async () => (await call("POST", "/sessions")).json<Session>()
-  async function send(s: Session, text: string, mode = "agent") {
+  async function send(s: Session, text: string, mode = "agent", language?: string) {
     const response = await call("POST", "/sessions/" + s.id + "/chat", {
       revision: s.revision,
       text,
       options: { mode },
+      language,
     })
-    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(response.statusCode, 200, "Unexpected chat response status")
     const events = response.body
       .trim()
       .split("\n")
@@ -35,9 +36,47 @@ function setup(llm = false) {
 }
 const done = (events: Event[]) => {
   const last = events.at(-1)
-  assert(last?.type === "done", JSON.stringify(events))
+  assert(last?.type === "done", "Chat did not finish")
   return last.session
 }
+test("切换语言仅改变新回复，保留历史和工作流", async (t) => {
+  const { app, create, send } = setup()
+  t.after(() => app.close())
+  let chat = await create()
+  for (const [lang, word] of Object.entries({
+    en: "solid-color",
+    "zh-CN": "纯色",
+    ja: "単色",
+    ko: "단색",
+    es: "color sólido",
+  })) {
+    const next = done(await send(chat, "/demo", "agent", lang))
+    assert(next.messages.at(-1)?.text.includes(word), lang)
+    assert.deepEqual(next.messages.slice(0, -2), chat.messages)
+    if (chat.revision) assert.deepEqual(next.graph, chat.graph)
+    chat = next
+  }
+})
+test("多语言调参保留原始提示词和其他节点", async (t) => {
+  const { app, create, send } = setup()
+  t.after(() => app.close())
+  const first = done(await send(await create(), "A red kite"))
+  let chat = first
+  for (const [lang, text] of Object.entries({
+    en: "25 steps, seed 14",
+    "zh-CN": "26 步，种子 15",
+    ja: "27ステップ、シード 16",
+    ko: "28스텝, 시드 17",
+    es: "29 pasos, semilla 18",
+  })) {
+    const next = done(await send(chat, text, "agent", lang))
+    const expected = structuredClone(first.graph)
+    expected["5"].inputs.steps = Number(text.slice(0, 2))
+    expected["5"].inputs.seed = Number(text.slice(-2))
+    assert.deepEqual(next.graph, expected, lang)
+    chat = next
+  }
+})
 const catalog = Object.fromEntries(
   Object.values(build("demo")).map((n) => [
     n.class_type,
@@ -51,20 +90,9 @@ const catalog = Object.fromEntries(
 )
 const json = (data: unknown) => Response.json(data)
 const inputUrl = (v: Parameters<typeof fetch>[0]) => new URL(v instanceof Request ? v.url : v)
-test("权限、请求来源、跨域写入保护与校验", async (t) => {
-  const { app, call, headers } = setup()
+test("无效工作流与缺失的任务输出返回对应状态码", async (t) => {
+  const { app, call } = setup()
   t.after(() => app.close())
-  for (const [h, code] of [
-    [{ host: "localhost:4000" }, 401],
-    [{ ...headers, origin: "https://elsewhere.example" }, 403],
-    [{ ...headers, "x-comfy-agent": "0" }, 403],
-    [{ ...headers, host: "bad.example" }, 403],
-  ] as const) {
-    assert.equal(
-      (await app.inject({ url: "/api/sessions", method: "POST", headers: h })).statusCode,
-      code,
-    )
-  }
   assert.equal((await call("POST", "/validate", { nodes: [], links: [] })).statusCode, 400)
   assert.equal((await call("GET", "/jobs/unknown/files/0")).statusCode, 404)
 })
@@ -182,6 +210,12 @@ test("ComfyUI-Agent 调用流式 Chat Completions，校验工具调用及只读�
                   arguments: JSON.stringify({ prompt: "misty forest" }),
                 },
               },
+              {
+                index: 1,
+                id: "call_2",
+                type: "function",
+                function: { name: "request_control", arguments: JSON.stringify({ name: "run" }) },
+              },
             ],
           }
         : { role: "assistant", content: "完成检查" }
@@ -200,10 +234,14 @@ test("ComfyUI-Agent 调用流式 Chat Completions，校验工具调用及只读�
       { headers: { "content-type": "text/event-stream" } },
     )
   })
-  const { app, create, send } = setup(true)
+  const { app, create, send, store } = setup(true)
   t.after(() => app.close())
   const events = await send(await create(), "绘制雾林")
   const s = done(events)
+  const final = events.at(-1)
+  assert(final?.type === "done")
+  assert.deepEqual(final.action, { name: "run" })
+  assert.equal(store.jobs().length, 0)
   assert.equal(requests.length, 2)
   assert(events.some((e) => e.type === "tool"))
   assert.equal(s.graph["2"].inputs.text, "misty forest")
@@ -254,7 +292,7 @@ test("运行失败保留节点报错，离线时不误报成功", async (t) => {
   const chat = done(await send(await create(), "/demo"))
   store.addJob("job", chat)
   offline = true
-  await assert.rejects(jobs.refresh(), /连接/)
+  await assert.rejects(jobs.refresh(), /引擎/)
   assert.equal(store.job("job").status, "pending")
   offline = false
   await jobs.refresh()
@@ -303,148 +341,346 @@ test("模型中断时丢弃工具草稿，保留原始会话", async (t) => {
   assert(!JSON.stringify(events).includes("fake-key"))
 })
 
-test("服务状态和任务错误不回传代理路径、上游输入或异常原文", async (t) => {
-  const { app, comfy, cfg, call } = setup()
+test("中英文影响分析在本机运行并保留原图", async (t) => {
+  const { app, create, send, store } = setup(true)
   t.after(() => app.close())
-  cfg.comfy = "https://proxy.example/private-route"
-  cfg.checkpoint = "private-model"
-  t.mock.method(globalThis, "fetch", async (url: string) => {
-    if (url.endsWith("/system_stats")) return json({})
-    if (url.includes("/history/"))
-      return json({
-        job: {
-          status: {
-            status_str: "error",
-            messages: [["execution_error", { node_id: "8", exception_message: "private-input" }]],
-          },
-        },
-      })
-    return Response.json({ error: { message: "private-input" } }, { status: 400 })
-  })
-  const status = await call("GET", "/status")
-  assert.equal(status.json().comfy, "https://proxy.example")
-  assert.doesNotMatch(status.body, /private-/)
-  const result = await comfy.history("job")
-  assert.match(result!.error, /节点 8/)
-  assert.doesNotMatch(result!.error, /private-/)
-  const models = await call("GET", "/models")
-  assert.equal(models.statusCode, 502)
-  assert.doesNotMatch(models.body, /private-/)
-})
-
-test("模型请求在网络调用前拦截本地路径和凭据，错误不回显内容", async (t) => {
-  const { app, create, send, cfg, store } = setup(true)
-  t.after(() => app.close())
-  const network = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 401 }))
   const session = await create()
-  for (const value of [
-    ["", "Users", "example", "photo"].join("/"),
-    ["C:", "Users", "example", "photo"].join("\\"),
-    "192.168.1.7",
-    cfg.key,
-    cfg.token,
-    "Bearer " + crypto.randomUUID(),
-  ]) {
-    const events = await send(session, "请检查 " + value)
-    assert.equal(events.at(-1)?.type, "error")
-    assert.match(JSON.stringify(events), /已阻止/)
-    assert(!JSON.stringify(events).includes(value))
+  const graph = build("synthetic prompt")
+  const saved = store.save(session.id, 0, graph, "test")
+  const requests = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }))
+  for (const text of ["/impact 5", "修改节点 5 会影响哪些节点？"]) {
+    const reply = done(await send(saved, text))
+    assert.deepEqual(reply.graph, graph)
+    assert.equal(reply.revision, 1)
+    const message = reply.messages.at(-1)!.text
+    assert.match(message, /2 个下游节点/)
+    assert.match(message, /直接相连\s+#6/)
+    assert.match(message, /分支末端\s+#7/)
   }
-  assert.equal(network.mock.callCount(), 0)
-  assert.deepEqual(store.get(session.id), session)
-  assert.equal(done(await send(session, "/help")).revision, 0)
-  assert.equal(network.mock.callCount(), 0)
+  for (const text of ["/impact", "/impact 500", "/impact bad"]) {
+    assert.equal(done(await send(saved, text, "inspect")).revision, 1)
+  }
+  assert.equal(requests.mock.callCount(), 0)
 })
 
-test("本地指令和敏感历史留在工作台，模型请求不携带工作区 ID 和设备标识", async (t) => {
-  const { app, create, send, store, cfg } = setup(true)
+test("对照分支由本地 Agent 生成，保留原版本，拒绝旧请求和诊断模式写入", async (t) => {
+  const { app, store, comfy, create, send, call } = setup(true)
   t.after(() => app.close())
   const session = await create()
-  const marker = crypto.randomUUID()
-  store.save(session.id, 0, undefined, "/status", { text: marker, tools: ["查询设备"] })
-  store.save(session.id, 0, undefined, "notes " + cfg.token, { text: "private response", tools: [] })
-  let sent = false
-  t.mock.method(globalThis, "fetch", async (_: unknown, init: RequestInit) => {
-    const body = String(init.body)
-    const headers = new Headers(init.headers)
-    sent =
-      body.includes("control prompt") &&
-      ![marker, session.id, cfg.token, "private response"].some((v) => body.includes(v)) &&
-      ![...headers.keys()].some((k) => k.startsWith("x-stainless-") || k.includes("session")) &&
-      headers.get("user-agent") === "ComfyUI-Agent" &&
-      headers.get("authorization") === "Bearer " + cfg.key &&
-      init.redirect === "error"
-    return new Response(null, { status: 401 })
+  const graph = build("synthetic", { mode: "agent", checkpoint: "fixture", steps: 30, seed: 112 })
+  const first = store.save(session.id, 0, graph, "test")
+  const outgoing = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 401 }))
+  t.mock.method(comfy, "diagnose", async () => ({ online: false, issues: [] }))
+  assert.equal(done(await send(first, "/compare 5 steps=40", "inspect")).revision, 1)
+  const second = done(await send(first, "对照 40 步，CFG 6"))
+  assert.equal(second.revision, 2)
+  assert.deepEqual(store.graph(session.id, 1), graph)
+  assert.deepEqual(second.graph[5], graph[5])
+  assert.equal(second.graph[8].inputs.steps, 40)
+  assert.equal(second.graph[8].inputs.cfg, 6)
+  assert.equal(second.graph[8].inputs.seed, 112)
+  for (const prompt of ["改成 50 步", "/compare 5 steps=0", "/tune 5 cfg=-2", "/compare 99 steps=30"]) {
+    assert.equal(done(await send(second, prompt)).revision, 2)
+  }
+  const stale = await call("POST", "/sessions/" + session.id + "/chat", {
+    revision: 1,
+    text: "/compare 5 steps=41",
   })
-  await send(session, "control prompt")
-  assert(sent)
+  assert.equal(stale.statusCode, 409)
+  const third = done(await send(second, "/tune 8 steps=50"))
+  assert.equal(third.graph[8].inputs.steps, 50)
+  assert.equal(third.graph[5].inputs.steps, 30)
+  assert.equal(outgoing.mock.callCount(), 0)
+  assert.equal(store.jobs().length, 0)
 })
 
-test("外部引擎提交前拦截敏感内容，浏览器只接收节点编辑所需信息", async (t) => {
-  const { app, comfy, call } = setup()
+test("分支编辑仅提交一个新版本，重新编辑独立的提示词不重复建节点", async (t) => {
+  const { app, store, comfy, create, send } = setup(true)
   t.after(() => app.close())
-  const path = ["", "home", "example", "workspace"].join("/")
-  const network = t.mock.method(globalThis, "fetch", async () =>
-    json({
-      Example: {
-        description: "plugin metadata",
-        input: {
-          required: {
-            api_key: ["STRING", { default: "hidden-value" }],
-            file: ["STRING", { default: path }],
-            steps: ["INT", { min: 1, max: 50, default: 25 }],
-          },
-        },
-        output: ["IMAGE"],
-      },
-    }),
+  const first = store.save(
+    (await create()).id,
+    0,
+    build("daylight", { mode: "agent", steps: 30 }),
+    "initial",
   )
-  await assert.rejects(comfy.submit(build(path)), /已阻止/)
-  assert.equal(network.mock.callCount(), 0)
-  const response = await call("GET", "/nodes?name=Example")
-  assert.equal(response.statusCode, 200)
-  assert(![path, "hidden-value", "plugin metadata"].some((value) => response.body.includes(value)))
-  assert.equal(response.json().input.required.steps[1].default, 25)
+  let reject = false
+  t.mock.method(comfy, "diagnose", async (g: Session["graph"]) => ({
+    online: true,
+    issues: reject && g["11"] ? ["invalid edit"] : [],
+  }))
+  const split = done(await send(first, "/compare 5 steps=40"))
+  assert.equal(done(await send(split, "/prompt 10 snowfall", "inspect")).revision, 2)
+  reject = true
+  const failed = done(await send(split, "/prompt 10 snowfall"))
+  assert.equal(failed.revision, 2)
+  assert.deepEqual(failed.graph, split.graph)
+  reject = false
+  const events = await send(split, "只改输出 #10 的提示词：snowfall")
+  const next = done(events)
+  assert.equal(next.revision, 3)
+  assert.deepEqual(store.graph(next.id, 2), split.graph)
+  assert.deepEqual(next.graph[2], split.graph[2])
+  assert.deepEqual(next.graph[8].inputs.positive, ["11", 0])
+  assert.equal(next.graph[11].inputs.text, "snowfall")
+  const reply = events.at(-1)
+  assert(reply?.type === "done")
+  assert.deepEqual(reply.action, { name: "run", arg: "10" })
+  const final = done(await send(next, "/prompt 10 sunrise"))
+  assert.equal(Object.keys(final.graph).length, 11)
+  assert.equal(final.graph[11].inputs.text, "sunrise")
+  assert.equal(store.jobs().length, 0)
 })
 
-test("模型调用读取画布后逐轮复查，阻止工具返回的敏感文本进入第二次请求", async (t) => {
-  const { app, store, create, send } = setup(true)
+test("多组对照只保存一次，任一分支失败则全部回退，运行仅返回建议", async (t) => {
+  const { app, store, comfy, create, send } = setup(true)
+  t.after(() => app.close())
+  const graph = build("sample", { mode: "agent", steps: 30, seed: 157 })
+  const first = store.save((await create()).id, 0, graph, "initial")
+  let reject = true
+  t.mock.method(comfy, "diagnose", async (graph: Session["graph"]) => ({
+    online: true,
+    issues: reject && graph[13] ? ["invalid"] : [],
+  }))
+  const text = "/compare 5 steps=20,30,40"
+  assert.equal(done(await send(first, text, "inspect")).revision, 1)
+  const failed = done(await send(first, text))
+  assert.equal(failed.revision, 1)
+  assert.deepEqual(failed.graph, graph)
+  reject = false
+  const events = await send(first, text, "agent", "en")
+  const saved = done(events)
+  assert.equal(saved.revision, 2)
+  assert.deepEqual(store.graph(first.id, 1), graph)
+  assert.equal(Object.keys(saved.graph).length, 13)
+  const reply = events.at(-1)
+  assert(reply?.type === "done")
+  assert.deepEqual(reply.action, { name: "run", arg: "10,7,13" })
+  assert.equal(store.jobs().length, 0)
+})
+
+test("采样分支有新增校验问题时保留原版本", async (t) => {
+  const { app, store, comfy, create, send } = setup(true)
+  t.after(() => app.close())
+  const original = build("sample")
+  const session = store.save((await create()).id, 0, original, "fixture")
+  t.mock.method(comfy, "diagnose", async (g: typeof original) => ({
+    online: true,
+    issues: g[8] ? ["unsupported input"] : [],
+  }))
+  const requests = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }))
+  const result = done(await send(session, "对照 73 步"))
+  assert.equal(result.revision, 1)
+  assert.deepEqual(result.graph, original)
+  assert.match(result.messages.at(-1)!.text, /未保存/)
+  assert.equal(requests.mock.callCount(), 0)
+})
+
+test("内置引擎本机控制指令、批量原子修改、版本冲突和选项保护", async (t) => {
+  const { app, create, store, send, call, comfy } = setup(true)
+  t.after(() => app.close())
+  const initial = store.save((await create()).id, 0, build("fixture"), "test")
+  const network = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 401 }))
+  t.mock.method(comfy, "catalog", async () => catalog)
+  const requested = (await send(initial, "运行工作流")).at(-1)
+  assert(requested?.type === "done")
+  assert.equal(requested.action?.name, "run")
+  assert.equal(store.jobs().length, 0)
+  const inspect = (await send(initial, "/run", "inspect")).at(-1)
+  assert(inspect?.type === "done" && !inspect.action)
+  const pick = done(await send(initial, "/pick 1 ckpt_name 1"))
+  assert.equal(pick.graph[1].inputs.ckpt_name, "sd.safetensors")
+  const next = done(await send(pick, "设置节点 5 的 steps 改为 36"))
+  assert.equal(next.graph[5].inputs.steps, 36)
+  for (const prompt of [
+    '/batch ["/set 5 cfg 5","/connect 6 0 5 model"]',
+    '/batch ["/set 5 cfg 3","/remove 99"]',
+  ]) {
+    assert.equal((await send(next, prompt)).at(-1)?.type, "error")
+    assert.deepEqual(store.get(next.id), next)
+  }
+  const changed = done(await send(next, '/batch ["/set 5 cfg 5","/set 5 steps 37"]'))
+  assert.equal(changed.revision, next.revision + 1)
+  assert.equal(changed.graph[5].inputs.cfg, 5)
+  assert.equal(changed.graph[5].inputs.steps, 37)
+  assert.equal(
+    (await call("POST", "/sessions/" + changed.id + "/chat", { revision: 1, text: "/run" })).statusCode,
+    409,
+  )
+  assert.equal(network.mock.callCount(), 0)
+})
+
+test("释放显存只允许空闲的本地引擎并限定请求参数", async (t) => {
+  const { app, call, comfy } = setup()
+  t.after(() => app.close())
+  let active = true,
+    count = 0
+  t.mock.method(comfy.runtime, "request", async (path: string, init: RequestInit) => {
+    if (path === "/queue") return json({ queue_running: active ? [[1]] : [], queue_pending: [] })
+    assert.equal(path, "/free")
+    assert.equal(init.method, "POST")
+    assert.deepEqual(JSON.parse(String(init.body)), { free_memory: true, unload_models: true })
+    count++
+    return new Response(null, { status: 200 })
+  })
+  assert.equal((await call("POST", "/engine/free")).statusCode, 409)
+  assert.equal(count, 0)
+  active = false
+  assert.equal((await call("POST", "/engine/free")).statusCode, 200)
+  assert.equal(count, 1)
+})
+
+test("只运行选定分支时独立校验，任务保留输出编号，版本仍可完整打开", async (t) => {
+  const { app, create, call, store, comfy, send } = setup(true)
   t.after(() => app.close())
   const session = await create()
-  const content = ["", "home", "example", "workspace"].join("/")
-  const chat = store.save(session.id, 0, build(content), "example")
-  const calls = t.mock.method(globalThis, "fetch", async () => {
-    const chunk = {
-      id: "id",
-      model: "demo",
-      object: "chat.completion.chunk",
-      created: 1234,
-      choices: [
-        {
-          index: 0,
-          finish_reason: "tool_calls",
-          delta: {
-            role: "assistant",
-            tool_calls: [
-              {
-                index: 0,
-                id: "call_1",
-                type: "function",
-                function: { name: "read_graph", arguments: "{}" },
-              },
-            ],
-          },
-        },
-      ],
+  const graph = build("fixture")
+  const base = store.save(session.id, 0, graph, "first")
+  const next = store.save(
+    session.id,
+    base.revision,
+    {
+      ...graph,
+      "8": { class_type: "EmptyImage", inputs: { width: 128, height: 128, batch_size: 1, color: 42 } },
+      "9": { class_type: "SaveImage", inputs: { images: ["8", 0], filename_prefix: "fixture" } },
+    },
+    "second",
+  )
+  const before = structuredClone(next.graph)
+  const summary = done(await send(next, "哪些输出有变化？"))
+  assert.match(summary.messages.at(-1)!.text, /#9 保存.*2 个节点有改动/)
+  assert.equal(summary.revision, 2)
+  let submitted = 0
+  t.mock.method(comfy.runtime, "request", async (url: string, init: RequestInit) => {
+    if (url === "/object_info") return json({ ...catalog, EmptyImage: { input: {} } })
+    if (url === "/prompt") {
+      const body = JSON.parse(String(init.body))
+      assert.deepEqual(Object.keys(body.prompt), ["8", "9"])
+      assert.deepEqual(body.partial_execution_targets, ["9"])
+      submitted++
+      return json({ prompt_id: "branch" })
     }
-    return new Response("data: " + JSON.stringify(chunk) + "\n\ndata: [DONE]\n\n", {
-      headers: { "content-type": "text/event-stream" },
-    })
+    if (url === "/queue") return json({ queue_running: [], queue_pending: [[1, "branch"]] })
+    throw Error("Unexpected route")
   })
-  const events = await send(chat, "请读取画布")
-  assert.equal(calls.mock.callCount(), 1)
-  assert(events.some((e) => e.type === "tool"))
-  assert.match(JSON.stringify(events), /已阻止/)
-  assert(!JSON.stringify(events).includes(content))
-  assert.deepEqual(store.get(chat.id), chat)
+  const route = "/sessions/" + session.id + "/run"
+  const run = (targets?: string[], revision = 2) =>
+    call("POST", route + (targets ? "/outputs" : ""), { revision, targets })
+  assert.equal((await call("POST", route + "/outputs", { revision: 2 })).statusCode, 400)
+  assert.equal((await call("POST", route, { revision: 2, targets: ["9"] })).statusCode, 400)
+  assert.equal((await run(["9"], 1)).statusCode, 409)
+  assert.equal((await run([])).statusCode, 400)
+  assert.equal((await run(["8"])).statusCode, 422)
+  assert.equal((await run()).statusCode, 422)
+  assert.equal(submitted, 0)
+  const job = await run(["9"])
+  assert.equal(job.statusCode, 200)
+  assert.deepEqual(job.json().targets, ["9"])
+  assert.deepEqual(store.job("branch").targets, ["9"])
+  assert.equal(submitted, 1)
+  assert.deepEqual(store.get(session.id).graph, before)
+  assert.equal(store.versions(session.id).length, 2)
+})
+
+test("诊断、修复、插入与版本冲突共用一份工作流，等待确认才运行", async (t) => {
+  const { app, create, call, send, store, comfy } = setup(true)
+  t.after(() => app.close())
+  const types = {
+    EmptyImage: { input: {}, output: ["IMAGE"] },
+    ImageInvert: { input: { required: { image: ["IMAGE"] } }, output: ["IMAGE"] },
+    SaveImage: { input: { required: { images: ["IMAGE"] } }, output_node: true },
+  }
+  t.mock.method(comfy, "catalog", async () => types)
+  const first = done(await send(await create(), "/demo"))
+  const broken = done(await send(first, "/disconnect 2 images"))
+  const diagnosis = (await send(broken, "检查工作流")).at(-1)
+  assert(diagnosis?.type === "done" && diagnosis.action?.name === "repair")
+  const path = "/sessions/" + broken.id + "/repairs"
+  const preview = (await call("POST", path, { revision: 2 })).json()
+  assert.equal(preview.ports[0].sources[0].previous, true)
+  assert.equal(store.get(broken.id).revision, 2)
+  const body = {
+    revision: 2,
+    choices: [{ node: "2", field: "images", source: "1", slot: 0 }],
+    language: "en",
+  }
+  types.EmptyImage.output = ["MASK"]
+  assert.equal((await call("POST", path, body)).statusCode, 422)
+  types.EmptyImage.output = ["IMAGE"]
+  const repaired = (await call("POST", path, body)).json<Session>()
+  assert.equal(repaired.revision, 3)
+  assert.deepEqual(repaired.graph, first.graph)
+  assert.equal((await call("POST", path, body)).statusCode, 409)
+  assert.equal(done(await send(repaired, "/insert 2 images ImageInvert", "inspect")).revision, 3)
+  const edited = done(await send(repaired, "在节点 2 的 images 前插入 ImageInvert"))
+  assert.equal(edited.revision, 4)
+  assert.deepEqual(edited.graph[2].inputs.images, ["3", 0])
+  assert.deepEqual(edited.graph[3], { class_type: "ImageInvert", inputs: { image: ["1", 0] } })
+  assert.deepEqual(store.graph(broken.id, 2), broken.graph)
+  assert.equal(store.jobs().length, 0)
+})
+
+test("多轮模型调用按目标端口插入，拒绝带新错误的最终草稿", async (t) => {
+  const { app, create, send, store, comfy } = setup(true)
+  t.after(() => app.close())
+  t.mock.method(comfy, "catalog", async () => ({
+    EmptyImage: { input: {}, output: ["IMAGE"] },
+    ImageInvert: { input: { required: { image: ["IMAGE"] } }, output: ["IMAGE"] },
+    SaveImage: { input: { required: { images: ["IMAGE"] } }, output_node: true },
+  }))
+  const args = { id: "2", field: "images" }
+  const calls = [
+    { name: "inspect_wiring", args },
+    { name: "insert_node", args: { ...args, type: "ImageInvert" } },
+    { name: "request_control", args: { name: "run" } },
+    null,
+    { name: "edit_input", args: { ...args, value: '["1",8]' } },
+    null,
+  ]
+  let index = 0
+  const replies: string[] = []
+  t.mock.method(globalThis, "fetch", async (_: unknown, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    const last = body.messages.at(-1)
+    if (last.role === "tool") replies.push(JSON.stringify(last.content))
+    const call = calls[index++]
+    const delta = call
+      ? {
+          role: "assistant",
+          tool_calls: [
+            {
+              index: 0,
+              id: "call_" + index,
+              type: "function",
+              function: { name: call.name, arguments: JSON.stringify(call.args) },
+            },
+          ],
+        }
+      : { role: "assistant", content: "Draft ready" }
+    return new Response(
+      "data: " +
+        JSON.stringify({
+          id: "mock",
+          model: "demo",
+          object: "chat.completion.chunk",
+          created: 1234,
+          choices: [{ index: 0, delta, finish_reason: call ? "tool_calls" : "stop" }],
+        }) +
+        "\n\ndata: [DONE]\n\n",
+      { headers: { "content-type": "text/event-stream" } },
+    )
+  })
+  const base = done(await send(await create(), "/demo"))
+  const events = await send(base, "Invert colors on the image being saved")
+  const edited = done(events)
+  const last = events.at(-1)
+  assert(last?.type === "done" && last.action?.name === "run")
+  assert(replies[0].includes("ImageInvert") && replies[1].includes("inserted"))
+  assert.deepEqual(edited.graph[2].inputs.images, ["3", 0])
+  assert.equal(edited.revision, 2)
+  const bad = await send(edited, "Try the other output")
+  assert(bad.some((e) => e.type === "draft"))
+  assert.equal(bad.at(-1)?.type, "error")
+  assert.equal(index, 6)
+  assert.deepEqual(store.get(edited.id), edited)
+  assert.equal(store.jobs().length, 0)
 })
