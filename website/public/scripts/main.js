@@ -5,7 +5,13 @@ const $ = (s) => document.querySelector(s)
 const all = (s) => [...document.querySelectorAll(s)]
 const icon = (name) => '<svg aria-hidden="true"><use href="./assets/icons.svg#' + name + '"/></svg>'
 const locale = $("#locale")
-const saved = new URL(location.href).searchParams.get("lang")
+const languageKey = "comfyui-agent:language"
+let saved = new URL(location.href).searchParams.get("lang")
+try {
+  saved ??= localStorage.getItem(languageKey)
+} catch {
+  /* Storage is optional. */
+}
 const lang = Object.hasOwn(locales, saved) ? saved : "en"
 const t = locales[lang]
 locale.value = lang
@@ -14,6 +20,11 @@ document.title = "ComfyUI-Agent：" + t.eyebrow
 $('meta[name="description"]').content = t.intro
 $(".language span").textContent = lang.split("-")[0].toUpperCase()
 locale.onchange = () => {
+  try {
+    localStorage.setItem(languageKey, locale.value)
+  } catch {
+    /* The URL still carries the selection. */
+  }
   const url = new URL(location.href)
   if (locale.value === "en") url.searchParams.delete("lang")
   else url.searchParams.set("lang", locale.value)

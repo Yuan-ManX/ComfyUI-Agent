@@ -1,13 +1,12 @@
 import { chromium } from "playwright-core"
 import assert from "node:assert/strict"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { locales } from "../public/scripts/locales.js"
 import { featured } from "../public/scripts/works.js"
 const dir = await mkdtemp(join(tmpdir(), "comfy-site-"))
-console.log(dir)
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || "chrome",
   headless: true,
@@ -16,13 +15,13 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(5000)
   const errors = []
-  page.on("download", (event) => errors.push("Unexpected download " + event.suggestedFilename()))
-  page.on("pageerror", (e) => (console.log(e.stack), errors.push(e.message)))
+  page.on("download", () => errors.push("Unexpected download"))
+  page.on("pageerror", () => errors.push("Page error"))
   page.on("console", (e) => {
-    if (e.type() === "error") (console.log(e.text()), errors.push(e.text()))
+    if (e.type() === "error") errors.push("Console error")
   })
   page.on("response", (r) => {
-    if (r.status() >= 400) errors.push(r.url())
+    if (r.status() >= 400) errors.push("HTTP " + r.status())
   })
   const shot = async (name) =>
     page.screenshot({ path: join(dir, name + ".png"), animations: "disabled" })
@@ -43,7 +42,7 @@ try {
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url())
       if (!url.href.startsWith(base)) {
-        errors.push("Unexpected network request " + url.href)
+        errors.push("Unexpected network request")
         return route.abort()
       }
       const file = url.pathname.slice(new URL(base).pathname.length) || "index.html"
@@ -141,7 +140,7 @@ try {
   await hit("#create")
   const custom = await state()
   assert.deepEqual(custom, { prompt, size: "864 × 1152", steps: 20 })
-  assert.equal(page.url(), base)
+  assert(page.url() === base, "Unexpected page navigation")
   await hit("#portrait")
   await hit("#check")
   assert.match(await page.locator("#response").textContent(), /nine links/)
@@ -205,7 +204,7 @@ try {
     const card = page.locator(".gallery-card").nth(index)
     assert((await card.textContent()).includes(title))
     await card.click()
-    assert.equal(page.url(), galleryUrl)
+    assert(page.url() === galleryUrl, "Unexpected gallery navigation")
     assert.deepEqual(await state(), beforeGallery)
   }
   await page.locator(".filters button").last().click()
@@ -225,6 +224,7 @@ try {
     await page.waitForSelector("html[lang='" + lang + "']")
     await page.waitForLoadState("load")
     assert.equal(await page.title(), "ComfyUI-Agent：" + locales[lang].eyebrow)
+    assert.equal(await page.evaluate(() => localStorage.getItem("comfyui-agent:language")), lang)
     assert.equal(
       await page
         .locator('a[download], [href*=".json"], #source, #draft-source, #download, #export')
@@ -273,4 +273,5 @@ try {
   console.log("Website passed", base)
 } finally {
   await browser.close()
+  await rm(dir, { recursive: true, force: true })
 }

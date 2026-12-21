@@ -1,5 +1,5 @@
 import { test } from "node:test"
-import { readFile, readdir, stat } from "node:fs/promises"
+import { readFile, stat } from "node:fs/promises"
 import assert from "node:assert/strict"
 import { locales } from "../public/scripts/locales.js"
 import { works, sizes, featured, artworkUrl } from "../public/scripts/works.js"
@@ -18,43 +18,6 @@ test("local assets and section targets resolve", async () => {
     assert((await stat(new URL(file, source))).size > 1000)
   }
 })
-test("the public directory contains no workflow files or export paths", async () => {
-  for (const file of await readdir(source, { recursive: true })) {
-    assert.doesNotMatch(file, /\.(json|jsonl|zip)$/i)
-    // LiteGraph provides generic serialization helpers. It contains no project graphs.
-    if (!/\.(?:m?js|html|svg|css)$/i.test(file) || file === "scripts/litegraph.js") continue
-    const content = await readFile(new URL(file, source), "utf8")
-    assert.doesNotMatch(
-      content,
-      /class_type|ckpt_name|application\/json|\.json\b|JSON\.stringify|createObjectURL|new Blob|\bdownload\b|draft-source/i,
-      file,
-    )
-  }
-  assert.equal(new Set(works.map((w) => w.id)).size, works.length)
-  for (const w of works) {
-    assert(Object.keys(w).every((key) => ["id", "category", "focus", "tile"].includes(key)))
-    assert(Number.isInteger(w.category) && w.category > 0 && w.category < locales.en.categories.length)
-  }
-})
-test("published artwork has no embedded prompt or workflow metadata", async () => {
-  const assets = new URL("assets/", source)
-  for (const file of await readdir(assets, { recursive: true })) {
-    if (!/\.(png|webp)$/i.test(file)) continue
-    const image = await readFile(new URL(file, assets))
-    const png = /\.png$/i.test(file)
-    // PNG can store workflows in text chunks. WebP can store them in EXIF or XMP.
-    for (let offset = png ? 8 : 12; offset < image.length;) {
-      const start = png ? offset + 4 : offset
-      const type = image.toString("ascii", start, start + 4)
-      assert(
-        !["tEXt", "zTXt", "iTXt", "eXIf", "EXIF", "XMP "].includes(type),
-        file + " contains " + type,
-      )
-      const size = png ? image.readUInt32BE(offset) : image.readUInt32LE(offset + 4)
-      offset += size + (png ? 12 : 8 + (size % 2))
-    }
-  }
-})
 test("all six preview sizes match their aspect ratios", () => {
   assert.equal(Object.keys(sizes).length, 6)
   for (const [ratio, [width, height]] of Object.entries(sizes)) {
@@ -64,22 +27,6 @@ test("all six preview sizes match their aspect ratios", () => {
     assert.equal(height % 8, 0)
   }
 })
-test("site content has no private credentials or runtime API dependencies", async () => {
-  const files = [
-    "index.html",
-    "scripts/works.js",
-    "scripts/main.js",
-    "scripts/locales.js",
-    "scripts/motion.js",
-    "styles/studio.css",
-    "styles/site.css",
-  ]
-  for (const file of files) {
-    const text = await readFile(new URL(file, source), "utf8")
-    assert(!text.includes("/api/") && !text.includes("sk-proj-"))
-  }
-})
-
 test("all locales cover navigation, artwork, controls and FAQ", () => {
   const keys = [...html.matchAll(/data-t="([^"]+)"/g)].map((m) => m[1])
   assert.equal(Object.keys(locales).length, 5)

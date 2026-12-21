@@ -3,6 +3,7 @@ export const locales = {
     gallery: "Gallery",
     faq: "FAQ",
     first: "Your ComfyUI Agent for",
+    independent: "Independent community project. Not affiliated with Comfy Org.",
     intro: "Build or edit a workflow with one prompt. Fine-tune any node on the canvas.",
     explore: "Preview workflow",
     graph: "Creative studio",
@@ -39,19 +40,19 @@ export const locales = {
     questions: [
       [
         "Can I try it without installing anything?",
-        "Yes. Change the prompt, aspect ratio or steps in the browser preview. The pictures are examples. Render your own images with the local engine in the studio.",
+        "Yes. Change the prompt, aspect ratio or steps in the browser preview. The pictures are examples. Render your own images with the studio’s built-in engine.",
       ],
       [
         "What happens when I edit a node by hand?",
         "Chat and canvas share one version history. Save your edit and the next instruction starts from that graph. For example, set the seed yourself, then ask for a wider shot.",
       ],
       [
-        "Can I bring a workflow from ComfyUI?",
-        "Import an API workflow in the studio or use the bridge to transfer it from ComfyUI. Keep the original file for groups, notes and extension settings.",
+        "Can I edit an existing workflow?",
+        "Import an API workflow directly into the studio and edit it with the Agent or on the native canvas. Keep the original file for groups, notes and extension settings.",
       ],
       [
         "When does a workflow use my GPU?",
-        "In the studio, you review changes and confirm each run. You can build a graph and check its connections offline. The studio starts ComfyUI locally or uses your existing server.",
+        "In the studio, you review changes and confirm each run. You can build a graph and check its connections offline. The studio runs the built-in ComfyUI engine.",
       ],
       [
         "Can I go back to an earlier result?",
@@ -59,7 +60,7 @@ export const locales = {
       ],
       [
         "Where does my work live?",
-        "The studio server stores conversations and versions in SQLite. ComfyUI stores the images. If you connect a language model, it receives instructions, recent context and relevant tool results.",
+        "The studio keeps conversations and versions in SQLite and images in its data directory. If you connect a language model, it receives instructions, recent context and relevant tool results.",
       ],
     ],
     tryIt: "Try",
@@ -81,9 +82,9 @@ export const locales = {
     chatTitle: "Chat and canvas",
     chatBody:
       "Set a seed on the canvas, then ask the agent to change the lighting. It picks up where you left off.",
-    checkTitle: "Check before you render",
+    checkTitle: "One prompt, two renders",
     checkBody:
-      "Find missing inputs, mismatched ports and unavailable models before you send a job to ComfyUI.",
+      "Keep the seed and prompt fixed. Ask the Agent to try 40 steps alongside 30, then drag the divider to compare the results.",
     historyTitle: "Version history",
     historyBody:
       "Open a render in the studio to see the workflow that made it. Restore that version and try a new direction.",
@@ -152,6 +153,7 @@ export const locales = {
     gallery: "作品库",
     faq: "常见问题",
     first: "用 ComfyUI Agent 创作",
+    independent: "独立社区项目，与 Comfy Org 无隶属关系。",
     intro: "一句话搭建或修改工作流，在画布上精调每个节点。",
     explore: "预览工作流",
     graph: "创作工作台",
@@ -180,19 +182,19 @@ export const locales = {
     questions: [
       [
         "可以直接在网页上试用吗？",
-        "可以。直接在网页里改提示词、画幅和步数。页面展示的是示例图，在创作工作台中即可用本地引擎出图。",
+        "可以。直接在网页里改提示词、画幅和步数。页面展示的是示例图，实际出图由工作台的内置引擎完成。",
       ],
       [
         "手动调过节点，下一轮对话会保留吗？",
         "对话和画布共用一份版本记录。保存节点后，下一轮直接从这个版本继续。比如先锁定种子，再让 Agent 只改画幅。",
       ],
       [
-        "已有的 ComfyUI 工作流怎么接进来？",
-        "在工作台导入 API 格式的工作流，或用桥接扩展从 ComfyUI 读取。分组、注释和扩展设置请保留在原文件里。",
+        "如何编辑已有的工作流？",
+        "直接导入 API 格式的工作流，就能让 Agent 修改，也可以在原生画布上编辑。分组、注释和扩展设置请保留在原文件里。",
       ],
       [
         "什么时候会占用显卡？",
-        "工作台会自动启动本地引擎，也可以使用已有的 ComfyUI 服务。确认后才会提交任务。离线也能搭建节点、检查连线和保存版本。",
+        "工作台已内置 ComfyUI 引擎。确认后才会提交任务。离线也能搭建节点、检查连线和保存版本。",
       ],
       [
         "想从之前的作品继续改，怎么做？",
@@ -200,7 +202,7 @@ export const locales = {
       ],
       [
         "对话、工作流和图片存在哪里？",
-        "工作台服务端用 SQLite 保存对话和版本，图片由 ComfyUI 保存。接入外部语言模型后，指令、近期对话和相关工具结果会发送给模型服务商。",
+        "工作台用 SQLite 保存对话和版本，图片保存在工作台的数据目录。接入外部语言模型后，指令、近期对话和相关工具结果会发送给模型服务商。",
       ],
     ],
     tryIt: "试试",
@@ -221,8 +223,9 @@ export const locales = {
     updated: "KSampler 的采样步数已更新。",
     chatTitle: "对话与画布",
     chatBody: "在画布上固定种子，保存后告诉智能体「把光线调成黄昏」。它会接着刚才的版本修改。",
-    checkTitle: "运行前先检查",
-    checkBody: "在任务进入 ComfyUI 队列前，找出缺失的输入、类型不匹配的连线和未安装的模型。",
+    checkTitle: "同一个提示词，两组采样",
+    checkBody:
+      "保留提示词和种子，告诉 Agent「对照 40 步」。原来的 30 步分支也会保留，出图后拖动分界线就能比较细节。",
     historyTitle: "版本记录",
     historyBody: "在工作台打开一张生成图，就能找到当时的工作流。恢复这个版本，再试另一种构图。",
     features: "功能",
@@ -279,6 +282,7 @@ export const locales = {
     gallery: "ギャラリー",
     faq: "よくある質問",
     first: "ComfyUI Agent とつくる",
+    independent: "Comfy Org とは提携していない独立したコミュニティプロジェクトです。",
     intro: "ひと言でワークフローを作成・編集。細かい調整はキャンバス上の各ノードで。",
     explore: "プレビュー",
     graph: "制作スタジオ",
@@ -307,7 +311,7 @@ export const locales = {
     questions: [
       [
         "インストールせずに試せますか？",
-        "ブラウザでプロンプト、縦横比、ステップ数を変更できます。表示画像はサンプルです。実際の生成にはスタジオのローカルエンジンを使えます。",
+        "ブラウザでプロンプト、縦横比、ステップ数を変更できます。表示画像はサンプルです。実際の生成にはスタジオ内蔵のエンジンを使えます。",
       ],
       [
         "手動で変更したノードは次の会話に反映されますか？",
@@ -315,11 +319,11 @@ export const locales = {
       ],
       [
         "手持ちのワークフローを使えますか？",
-        "スタジオで API 形式のワークフローを読み込むか、拡張機能で ComfyUI から転送できます。グループやメモ、拡張設定は元のファイルに残してください。",
+        "スタジオに API 形式のワークフローを読み込むと、Agent や内蔵キャンバスで編集できます。グループやメモ、拡張設定は元のファイルに残してください。",
       ],
       [
         "GPU を使うのはいつですか？",
-        "確認後にローカルエンジンまたは既存の ComfyUI に送信します。ノードの追加や接続の確認はオフラインでもできます。",
+        "実行を確認すると、内蔵の ComfyUI エンジンで生成が始まります。ノードの追加や接続の確認はオフラインでもできます。",
       ],
       [
         "以前の作品からやり直せますか？",
@@ -327,7 +331,7 @@ export const locales = {
       ],
       [
         "データはどこに保存されますか？",
-        "会話と履歴はスタジオの SQLite に、画像は ComfyUI に保存されます。外部の言語モデルには指示、最近の会話、関連するツールの結果が送られます。",
+        "会話と履歴はスタジオの SQLite に、画像はスタジオのデータフォルダに保存されます。外部の言語モデルには指示、最近の会話、関連するツールの結果が送られます。",
       ],
     ],
     tryIt: "作例",
@@ -349,8 +353,9 @@ export const locales = {
     chatTitle: "チャットとキャンバス",
     chatBody:
       "キャンバスでシードを固定して保存。「夕暮れの光に変えて」と頼めば、エージェントがその続きから編集します。",
-    checkTitle: "実行前にチェック",
-    checkBody: "ComfyUI に送る前に、入力漏れやポートの型の不一致、足りないモデルを確認できます。",
+    checkTitle: "同じプロンプトで2通りの結果",
+    checkBody:
+      "プロンプトとシードを固定したまま、30ステップの分岐に40ステップの分岐を追加。生成後はスライダーで細部を見比べられます。",
     historyTitle: "バージョン履歴",
     historyBody: "スタジオで画像を開くと、生成に使ったワークフローを復元して別の構図を試せます。",
     features: "機能",
@@ -407,6 +412,7 @@ export const locales = {
     gallery: "갤러리",
     faq: "자주 묻는 질문",
     first: "ComfyUI Agent로 만드는",
+    independent: "Comfy Org와 제휴 관계가 없는 독립 커뮤니티 프로젝트입니다.",
     intro: "한 문장으로 워크플로를 만들거나 수정하고, 캔버스에서 각 노드를 세밀하게 조정하세요.",
     explore: "미리 보기",
     graph: "창작 스튜디오",
@@ -435,7 +441,7 @@ export const locales = {
     questions: [
       [
         "설치 없이 체험할 수 있나요?",
-        "브라우저에서 프롬프트, 화면 비율, 스텝 수를 바꿔 보세요. 화면의 이미지는 예시이며 실제 이미지는 스튜디오의 로컬 엔진으로 생성할 수 있습니다.",
+        "브라우저에서 프롬프트, 화면 비율, 스텝 수를 바꿔 보세요. 화면의 이미지는 예시이며 실제 이미지는 스튜디오의 내장 엔진으로 생성할 수 있습니다.",
       ],
       [
         "직접 바꾼 노드가 다음 대화에도 반영되나요?",
@@ -443,11 +449,11 @@ export const locales = {
       ],
       [
         "기존 ComfyUI 워크플로를 가져올 수 있나요?",
-        "스튜디오에서 API 형식의 워크플로를 가져오거나 브리지로 ComfyUI에서 전송하세요. 그룹, 메모와 확장 설정은 원본 파일에 보관하세요.",
+        "스튜디오에 API 형식의 워크플로를 가져오면 Agent나 내장 캔버스에서 편집할 수 있습니다. 그룹, 메모와 확장 설정은 원본 파일에 보관하세요.",
       ],
       [
         "GPU는 언제 사용하나요?",
-        "실행을 확인하면 로컬 엔진이나 기존 ComfyUI 서버로 작업을 보냅니다. 노드 편집과 연결 검사는 오프라인에서도 가능합니다.",
+        "실행을 확인하면 내장 ComfyUI 엔진으로 작업을 보냅니다. 노드 편집과 연결 검사는 오프라인에서도 가능합니다.",
       ],
       [
         "이전 작품에서 다시 시작할 수 있나요?",
@@ -455,7 +461,7 @@ export const locales = {
       ],
       [
         "데이터는 어디에 저장되나요?",
-        "대화와 버전은 스튜디오 서버의 SQLite에, 이미지는 ComfyUI에 저장됩니다. 외부 언어 모델을 연결하면 지시 사항과 최근 대화, 관련 도구 결과가 전송됩니다.",
+        "대화와 버전은 스튜디오의 SQLite에, 이미지는 스튜디오 데이터 폴더에 저장됩니다. 외부 언어 모델을 연결하면 지시 사항과 최근 대화, 관련 도구 결과가 전송됩니다.",
       ],
     ],
     tryIt: "예시",
@@ -477,9 +483,9 @@ export const locales = {
     chatTitle: "채팅과 캔버스",
     chatBody:
       "캔버스에서 시드를 고정하고 저장한 다음, 조명을 바꿔 달라고 요청하세요. 에이전트가 저장한 버전에서 작업을 이어갑니다.",
-    checkTitle: "실행 전에 확인",
+    checkTitle: "같은 프롬프트로 두 결과 비교",
     checkBody:
-      "작업을 ComfyUI로 보내기 전에 누락된 입력과 포트 유형 불일치, 설치되지 않은 모델을 확인하세요.",
+      "프롬프트와 시드는 그대로 두고 30스텝 분기에 40스텝 분기를 추가하세요. 생성 후 슬라이더를 움직여 두 결과를 비교할 수 있습니다.",
     historyTitle: "버전 기록",
     historyBody:
       "스튜디오에서 이미지를 열면 생성에 사용한 워크플로를 복원하고 다른 구도를 시도할 수 있습니다.",
@@ -537,6 +543,7 @@ export const locales = {
     gallery: "Galería",
     faq: "Preguntas frecuentes",
     first: "ComfyUI Agent para",
+    independent: "Proyecto comunitario independiente, sin afiliación con Comfy Org.",
     intro: "Crea o edita un flujo con una frase. Ajusta cada nodo en el lienzo.",
     explore: "Ver flujo",
     graph: "Estudio creativo",
@@ -565,7 +572,7 @@ export const locales = {
     questions: [
       [
         "¿Puedo probarlo sin instalar nada?",
-        "Puedes probar el texto, la proporción y los pasos en el navegador. Las imágenes son ejemplos. Puedes generar las tuyas con el motor local del estudio.",
+        "Puedes probar el texto, la proporción y los pasos en el navegador. Las imágenes son ejemplos. Puedes generar las tuyas con el motor integrado del estudio.",
       ],
       [
         "¿Qué pasa si cambio un nodo a mano?",
@@ -573,11 +580,11 @@ export const locales = {
       ],
       [
         "¿Puedo usar mis flujos de ComfyUI?",
-        "Importa un flujo en formato API en el estudio o usa el puente de ComfyUI. Conserva el original con los grupos, las notas y los ajustes de extensiones.",
+        "Importa un flujo en formato API directamente en el estudio y edítalo con el agente o en el lienzo nativo. Conserva el original con los grupos, las notas y los ajustes de extensiones.",
       ],
       [
         "¿Cuándo se usa la GPU?",
-        "Cuando confirmas la ejecución, el estudio usa el motor local o tu servidor de ComfyUI. Puedes editar nodos y comprobar conexiones sin conexión.",
+        "Cuando confirmas la ejecución, el estudio usa el motor integrado de ComfyUI. Puedes editar nodos y comprobar conexiones sin conexión.",
       ],
       [
         "¿Puedo retomar una imagen anterior?",
@@ -585,7 +592,7 @@ export const locales = {
       ],
       [
         "¿Dónde se guarda mi trabajo?",
-        "El servidor del estudio guarda las conversaciones y versiones en SQLite. ComfyUI guarda las imágenes. Si conectas un modelo externo, recibe las instrucciones, el contexto reciente y los resultados pertinentes de las herramientas.",
+        "El estudio guarda las conversaciones y las versiones en SQLite y las imágenes en su carpeta de datos. Si conectas un modelo externo, recibe las instrucciones, el contexto reciente y los resultados pertinentes de las herramientas.",
       ],
     ],
     tryIt: "Prueba",
@@ -607,9 +614,9 @@ export const locales = {
     chatTitle: "Chat y lienzo",
     chatBody:
       "Fija la semilla en el lienzo y guarda los cambios. Si pides otra iluminación, el agente parte de esa versión.",
-    checkTitle: "Revisa antes de generar",
+    checkTitle: "Un prompt, dos resultados",
     checkBody:
-      "Detecta entradas vacías, conexiones incompatibles y modelos que faltan antes de enviar el trabajo a ComfyUI.",
+      "Mantén el prompt y la semilla. Pide al agente que pruebe 40 pasos sin perder la versión de 30. Desliza el separador para comparar los detalles.",
     historyTitle: "Historial de versiones",
     historyBody:
       "Abre una imagen en el estudio para recuperar el flujo que la generó y probar otro encuadre.",

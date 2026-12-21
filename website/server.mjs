@@ -34,13 +34,13 @@ const server = createServer(async (req, res) => {
       res.end(req.method === "HEAD" ? undefined : data)
       return
     } catch (error) {
-      if (error.code !== "ENOENT") console.error(error)
+      if (error.code !== "ENOENT") console.error("Website asset unavailable")
     }
   }
   res.writeHead(404).end("404")
 })
-server.on("error", (e) => {
-  console.error(e.message)
+server.on("error", () => {
+  console.error("Website failed to start")
   process.exitCode = 1
 })
 server.listen(5000, "127.0.0.1", () => console.log("ComfyUI-Agent Website  http://localhost:5000"))
