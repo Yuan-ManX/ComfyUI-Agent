@@ -1,10 +1,11 @@
+import { isNegativePrompt, tr, nodeLabel, useLanguage } from "./i18n.ts"
 import { useEffect } from "react"
 import { useUpdateNodeInternals, Handle, Position, type Node, type NodeProps } from "@xyflow/react"
 import { Box, Image, Layers, SlidersHorizontal, Type, Scan, GripHorizontal } from "lucide-react"
 import { isLink, type Graph, type Job } from "../../shared/types"
 import { Media } from "./jobs"
 import type { Idea } from "./ideas"
-import { IdeaCover } from "./starter"
+import { IdeaCover } from "./viewer"
 
 const outputNames: Record<string, string[]> = {
   CheckpointLoaderSimple: ["MODEL", "CLIP", "VAE"],
@@ -39,7 +40,7 @@ const palette: Record<string, [string, string, typeof Box]> = {
 }
 export function nodeTitle(item: Graph[string]) {
   const type = item.class_type
-  return item._meta?.title || (Object.hasOwn(palette, type) ? palette[type][0] : type)
+  return nodeLabel(item._meta?.title || (Object.hasOwn(palette, type) ? palette[type][0] : type))
 }
 export function outputs(type: string, count = 0, declared?: string[]) {
   const list = declared ?? (Object.hasOwn(outputNames, type) ? outputNames[type] : undefined)
@@ -54,6 +55,7 @@ export type BlockData = {
   preview?: Preview
 }
 function Block({ id, data }: NodeProps<Node<BlockData>>) {
+  useLanguage()
   const { item, ports, links, preview } = data
   const { class_type: type, inputs } = item
   const [, kind, Icon] = Object.hasOwn(palette, type) ? palette[type] : [type, "", GripHorizontal]
@@ -67,7 +69,7 @@ function Block({ id, data }: NodeProps<Node<BlockData>>) {
       className="block-shell"
       data-prompt={
         type === "CLIPTextEncode"
-          ? item._meta?.title === "负向提示词"
+          ? item._meta?.title && isNegativePrompt(item._meta.title)
             ? "negative"
             : "positive"
           : undefined
@@ -115,7 +117,7 @@ function Block({ id, data }: NodeProps<Node<BlockData>>) {
             ) : (
               <div className="widget" key={name}>
                 <span>{name}</span>
-                <b className="cut">{String(value) || "选择模型"}</b>
+                <b className="cut">{String(value) || tr("选择模型")}</b>
               </div>
             ),
           )}
@@ -124,7 +126,7 @@ function Block({ id, data }: NodeProps<Node<BlockData>>) {
       {preview?.cover && (
         <div className="cover-preview">
           <IdeaCover idea={preview.cover} />
-          <small>示例预览</small>
+          <small>{tr("示例预览")}</small>
         </div>
       )}
       {preview?.job && index >= 0 && (

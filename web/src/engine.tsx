@@ -1,10 +1,10 @@
+import { tr } from "./i18n.ts"
 import { Check, CircleAlert, Cpu, LoaderCircle, RefreshCw } from "lucide-react"
 import { engineLabels, type Status } from "../../shared/types"
 
 export function engineLabel(status?: Status) {
-  if (!status) return "检测引擎"
-  if (status.phase === "external") return status.online ? "外部引擎已连接" : "外部引擎离线"
-  return engineLabels[status.phase]
+  if (!status) return tr("正在启动")
+  return tr(engineLabels[status.phase])
 }
 
 export function engineBusy(status?: Status) {
@@ -33,12 +33,12 @@ export function Engine({
         <div className="spacer" />
         <button className="secondary" onClick={failed ? retry : refresh}>
           <RefreshCw size={14} />
-          {failed ? "重试" : "刷新"}
+          {failed ? tr("重试") : tr("刷新")}
         </button>
       </div>
       {engineBusy(status) && (
         <ol>
-          {["准备源码", "安装依赖", "启动引擎"].map((label, index) => (
+          {[tr("准备引擎"), tr("安装依赖"), tr("启动引擎")].map((label, index) => (
             <li key={label} className={current >= index ? "active" : ""}>
               {current > index ? (
                 <Check size={13} />
@@ -58,21 +58,16 @@ export function Engine({
 }
 
 function engineHint(status?: Status) {
-  if (!status) return "正在检查工作台服务"
-  if (status.online)
-    return [status.phase === "external" ? status.comfy : "本机运行", status.device]
-      .filter(Boolean)
-      .join(" · ")
+  if (!status) return tr("正在准备工作台")
+  if (status.online) return tr("Agent 和画布共用工作台内置引擎。")
   switch (status.phase) {
     case "failed":
-      return "请检查网络、磁盘空间和终端日志。安装需要 uv 或 Python 3.11。排除问题后可重试，现有工作流会保留。"
-    case "editor":
-      return "已启用仅编辑模式。移除 COMFY_MODE=editor 并重启工作台，即可使用本地引擎。"
-    case "external":
-      return "请检查外部服务地址 COMFY_URL。清空此项并重启即可切回本机运行。"
+      return tr(
+        "请检查网络、磁盘空间和 Python 环境。安装需要 uv 或 Python 3.11。排除问题后可重试，现有工作流会保留。",
+      )
     case "starting":
-      return "正在加载节点和原生画布，工作流可以继续编辑。"
+      return tr("正在加载节点和原生画布，工作流可以继续编辑。")
     default:
-      return "首次启动需联网下载源码和 Python 依赖，期间可以继续编辑工作流。"
+      return tr("首次启动会自动安装原生画布和推理依赖，期间可以继续编辑工作流。")
   }
 }

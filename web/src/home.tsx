@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { useState } from "react"
 import { ArrowUpRight, Heart, RefreshCw, ChevronUp, ChevronDown } from "lucide-react"
 import { ideas, type Idea } from "./ideas"
@@ -39,9 +40,9 @@ export function Inspiration({ choose }: { choose: (idea: Idea) => void }) {
       <div className="section-title">
         <div className="filters">
           {filters.map((name) => (
-            <button key={name} aria-pressed={name === filter} onClick={() => filterBy(name)}>
+            <button key={tr(name)} aria-pressed={name === filter} onClick={() => filterBy(name)}>
               {name === "收藏" && <Heart size={14} />}
-              {name}
+              {tr(name)}
             </button>
           ))}
         </div>
@@ -51,17 +52,17 @@ export function Inspiration({ choose }: { choose: (idea: Idea) => void }) {
             {!all && (
               <button onClick={() => set(1 - group)}>
                 <RefreshCw size={14} />
-                换一组
+                {tr("换一组")}
               </button>
             )}
             <button aria-expanded={all} onClick={() => expand(!all)}>
-              {all ? "收起" : "查看全部"}
+              {all ? tr("收起") : tr("查看全部")}
               {all ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
             </button>
           </>
         )}
       </div>
-      {!visible.length && <p className="empty-likes">暂无收藏</p>}
+      {!visible.length && <p className="empty-likes">{tr("暂无收藏")}</p>}
       <div className="cards" key={filter + group + all}>
         {visible.map((idea) => {
           const { id, name, prompt, tile, focus } = idea
@@ -72,20 +73,20 @@ export function Inspiration({ choose }: { choose: (idea: Idea) => void }) {
               : (tile % 2 ? "99.5%" : "0.5%") + " " + (tile % 4 >= 2 ? "99.5%" : "0.5%")
           return (
             <div className="scene-card" key={id}>
-              <button className="idea" onClick={() => choose(idea)} title={prompt}>
+              <button className="idea" onClick={() => choose(idea)} title={tr(prompt)}>
                 <div
                   className={tile === undefined ? "cover scene" : "cover"}
                   style={{ backgroundImage: "url(/" + asset + ".webp)", backgroundPosition: pos }}
                 />
                 <span>
-                  {name}
+                  {tr(name)}
                   <ArrowUpRight size={16} />
                 </span>
               </button>
               <button
                 className="like"
                 aria-pressed={favorites.has(id)}
-                aria-label={"收藏" + name}
+                aria-label={tr("收藏") + " " + tr(name)}
                 onClick={() => favorite(id)}
               >
                 <Heart size={16} fill={favorites.has(id) ? "currentColor" : "none"} />
