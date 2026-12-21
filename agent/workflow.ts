@@ -1,8 +1,12 @@
-import { isLink, type Graph, type Options } from "../shared/types.ts"
+export { build } from "../shared/starter.ts"
+import { isLink, type Graph } from "../shared/types.ts"
 
 export type NodeInfo = {
   input: {
-    required?: Record<string, [unknown, { min?: number; max?: number; options?: string[] }?]>
+    required?: Record<
+      string,
+      [unknown, { min?: number; max?: number; options?: string[]; default?: unknown }?]
+    >
     optional?: Record<string, [unknown, unknown?]>
   }
   output?: string[]
@@ -13,57 +17,6 @@ export type Catalog = Record<string, NodeInfo>
 export function checkpoints(c: Catalog) {
   const entry = c.CheckpointLoaderSimple?.input.required?.ckpt_name
   return (Array.isArray(entry?.[0]) ? entry[0] : entry?.[1]?.options || []) as string[]
-}
-export function build(prompt: string, o: Options = { mode: "agent" }): Graph {
-  const g: Graph = {
-    "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: o.checkpoint || "" } },
-    "2": {
-      class_type: "CLIPTextEncode",
-      _meta: { title: "正向提示词" },
-      inputs: { text: prompt, clip: ["1", 1] },
-    },
-    "3": {
-      class_type: "CLIPTextEncode",
-      _meta: { title: "负向提示词" },
-      inputs: { text: o.negative ?? "low quality, blurry, watermark, text", clip: ["1", 1] },
-    },
-    "4": {
-      class_type: "EmptyLatentImage",
-      inputs: { width: o.width ?? 1024, height: o.height ?? 1024, batch_size: 1 },
-    },
-    "5": {
-      class_type: "KSampler",
-      inputs: {
-        model: ["1", 0],
-        positive: ["2", 0],
-        negative: ["3", 0],
-        latent_image: ["4", 0],
-        seed: o.seed ?? Math.floor(Math.random() * 2 ** 32),
-        steps: o.steps ?? 24,
-        cfg: o.cfg ?? 7,
-        sampler_name: "euler",
-        scheduler: "normal",
-        denoise: o.image ? 0.65 : 1,
-      },
-    },
-    "6": { class_type: "VAEDecode", inputs: { samples: ["5", 0], vae: ["1", 2] } },
-    "7": { class_type: "SaveImage", inputs: { images: ["6", 0], filename_prefix: "ComfyUI-Agent" } },
-  }
-  if (o.image) {
-    g["8"] = { class_type: "LoadImage", inputs: { image: o.image } }
-    g["9"] = {
-      class_type: "ImageScale",
-      inputs: {
-        image: ["8", 0],
-        width: o.width ?? 1024,
-        height: o.height ?? 1024,
-        upscale_method: "lanczos",
-        crop: "center",
-      },
-    }
-    g["4"] = { class_type: "VAEEncode", inputs: { pixels: ["9", 0], vae: ["1", 2] } }
-  }
-  return g
 }
 export function inspect(g: Graph, catalog?: Catalog): string[] {
   const issues = new Set<string>()
