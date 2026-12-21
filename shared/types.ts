@@ -17,7 +17,14 @@ export type Options = {
   negative?: string
   image?: string
 }
-export type Turn = { initialGraph?: Graph; text: string; options: Options; revision: number }
+export type Turn = {
+  language?: import("./language.ts").Language
+  selected?: string
+  initialGraph?: Graph
+  text: string
+  options: Options
+  revision: number
+}
 export type Line = { role: "user" | "assistant"; text: string; tools: string[]; created: number }
 export type Summary = { id: string; title: string; revision: number; updated: number }
 export type Session = Summary & { graph: Graph; messages: Line[] }
@@ -32,32 +39,27 @@ export type Job = {
   status: "pending" | "running" | "success" | "error" | "cancelled"
   error: string
   assets: Asset[]
+  targets?: string[]
 }
-export type EnginePhase =
-  "source" | "dependencies" | "starting" | "ready" | "failed" | "editor" | "external"
+export type EnginePhase = "source" | "dependencies" | "starting" | "ready" | "failed"
 export const engineLabels: Record<EnginePhase, string> = {
-  source: "准备引擎源码",
+  source: "准备内置引擎",
   dependencies: "安装引擎依赖",
   starting: "引擎启动中",
-  ready: "本地引擎就绪",
+  ready: "内置引擎就绪",
   failed: "引擎启动失败",
-  editor: "仅编辑",
-  external: "外部 ComfyUI",
 }
 export type Status = {
   resources?: boolean
   phase: EnginePhase
-  version?: string
+  version: string
   online: boolean
   model: string | null
-  comfy: string
-  comfyUI?: string
-  device: string
 }
 export type Event =
   | { type: "draft"; graph: Graph }
   | { type: "delta" | "tool" | "error"; value: string }
-  | { type: "done"; session: Session }
+  | { type: "done"; session: Session; action?: import("./controls.ts").Action }
 export const activeJob = (j: Job) => j.status === "pending" || j.status === "running"
 export function isLink(input: unknown): input is [string, number] {
   return (
@@ -96,3 +98,16 @@ export type Resource = {
   state: "installed" | "disabled" | "inbox"
   dependencies: boolean
 }
+
+export type RepairChoice = { node: string; field: string; source: string; slot: number }
+export type RepairPort = {
+  node: string
+  field: string
+  kind: string
+  reason: "missing" | "dangling" | "slot" | "type"
+  sources: { source: string; slot: number; type: string; previous: boolean }[]
+  total: number
+  suggested?: number
+  outputs: string[]
+}
+export type RepairReport = { ports: RepairPort[]; truncated: boolean }
