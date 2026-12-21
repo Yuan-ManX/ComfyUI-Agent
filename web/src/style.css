@@ -361,7 +361,7 @@ i.on {
     0 12px 48px #08203140;
 }
 .dragging:after {
-  content: "松开以上传图片或导入工作流";
+  content: attr(data-drop);
   position: absolute;
   inset: 3px;
   display: grid;

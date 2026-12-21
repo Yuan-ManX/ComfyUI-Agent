@@ -1,0 +1,275 @@
+.workspace .tuning-open > :is(.greeting, .dock, .feed) {
+  display: none;
+}
+.agent-bar .agent-mode {
+  min-width: 0;
+}
+.tuning-switch {
+  flex: none;
+  gap: 5px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  color: #c5d2e3;
+  font-size: 12px;
+  background: var(--control);
+}
+.tuning-switch:hover,
+.tuning-switch[aria-pressed="true"] {
+  color: #96caff;
+  border-color: #408de060;
+  background: #1c3350;
+}
+.tuning {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tuning-tools,
+.tuning-tools label,
+.tuning summary,
+.tuning-field > div,
+.tuning-bottom > div,
+.tuning-review > div > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tuning-tools {
+  padding: 3px 14px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tuning-tools label {
+  flex: 1;
+  min-width: 0;
+  background: #0f1217;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  padding: 0 9px;
+}
+.tuning-tools label:focus-within {
+  border-color: var(--accent);
+}
+.tuning-tools input {
+  background: transparent;
+  border: none;
+  padding: 8px 0;
+  color: #e0e7ef;
+}
+.tuning button svg {
+  width: 16px;
+  height: 16px;
+}
+.tuning :is(.tuning-tools, .tuning-scroll) button {
+  color: var(--muted);
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.tuning :is(.tuning-tools, .tuning-scroll) button:hover:not(:disabled) {
+  background: var(--hover);
+  color: #fff;
+}
+.tuning-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  scroll-padding-block: 12px;
+}
+.tuning details,
+.tuning-review > div {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.tuning details + details {
+  margin-top: 10px;
+}
+.tuning details[data-selected="true"] {
+  border-color: #438fd7;
+}
+.tuning summary {
+  padding: 7px 11px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 550;
+  background: #ffffff03;
+}
+.tuning summary::-webkit-details-marker {
+  display: none;
+}
+.tuning summary:hover {
+  background: var(--hover);
+}
+.tuning summary > svg {
+  flex: none;
+}
+.tuning summary > svg:last-child {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.tuning details:not([open]) summary > svg:last-child {
+  transform: rotate(-90deg);
+}
+.tuning summary button {
+  margin-left: auto;
+}
+.tuning summary small,
+.tuning-review small,
+.tuning-bottom small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.tuning summary b {
+  border-radius: 5px;
+  font-size: 11px;
+  padding: 1px 5px;
+  background: #1d85f92e;
+  color: var(--accent);
+}
+.tuning-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 6px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.tuning .wide-field {
+  grid-column: 1/-1;
+}
+.tuning-field > div:first-child {
+  height: 28px;
+  gap: 2px;
+}
+.tuning-field label {
+  font-size: 12px;
+  color: #b3bece;
+  margin-right: auto;
+}
+.tuning .tuning-scroll .tuning-field button {
+  width: 23px;
+  height: 23px;
+}
+.tuning-field button svg {
+  width: 14px;
+  height: 14px;
+}
+.tuning-field :is(input[type="number"], textarea, input[type="color"]) {
+  font-size: 13px;
+  background: #12151b;
+  border-color: #ffffff18;
+  border-radius: 7px;
+  padding: 7px 9px;
+  display: block;
+  min-height: 32px;
+  color: #edf3fc;
+}
+.tuning-field input[type="color"] {
+  width: 40px;
+  flex: none;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+.tuning-field[data-changed="true"] label,
+.tuning-field[data-changed="true"] button {
+  color: var(--accent);
+}
+.tuning-field[data-changed="true"] :is(input, textarea) {
+  border-color: #428fe785;
+}
+.tuning-field :is(input, textarea):focus {
+  border-color: var(--accent);
+}
+.tuning-field input[type="range"] {
+  display: block;
+  padding: 0;
+  height: 14px;
+  margin: 6px 0 0;
+  accent-color: #5faaff;
+  cursor: pointer;
+}
+.tuning-field input[type="range"]:focus-visible {
+  outline: 1px solid var(--accent);
+}
+.tuning-bottom {
+  padding: 12px 14px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.tuning-bottom small {
+  display: block;
+  margin-bottom: 10px;
+  text-align: center;
+}
+.tuning-bottom [role="alert"] {
+  color: #ffc78c;
+}
+.tuning-bottom button {
+  height: 38px;
+  flex: 1;
+  font-size: 13px;
+}
+.tuning-bottom button:first-child {
+  background: var(--control);
+}
+.tuning-bottom button.primary {
+  flex: 1.6;
+}
+.tuning-review {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.tuning-tools strong {
+  flex: 1;
+  line-height: 33px;
+  font-size: 14px;
+}
+.tuning .tuning-review small button {
+  display: inline-flex;
+  width: auto;
+  height: 24px;
+  padding: 0 7px;
+  margin: 2px;
+  color: var(--accent);
+  background: var(--control);
+}
+.tuning-review > div > div.long-change {
+  flex-direction: column;
+  align-items: stretch;
+  line-height: 1.55;
+}
+.tuning-review > div > div.long-change svg {
+  transform: rotate(90deg);
+}
+.tuning-review > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px 12px;
+}
+.tuning-review > div > div {
+  grid-column: 1/-1;
+  align-items: baseline;
+  white-space: pre-wrap;
+}
+.tuning-review del {
+  color: var(--muted);
+}
+.tuning-review b {
+  font-weight: 500;
+  color: #8ad6bd;
+}
+.tuning-review > div > div svg {
+  flex: none;
+  color: var(--muted);
+  align-self: center;
+}

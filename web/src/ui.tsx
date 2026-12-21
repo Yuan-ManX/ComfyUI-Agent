@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { useEffect, useRef, type ReactNode } from "react"
 import { X } from "lucide-react"
 export function Modal({
@@ -33,7 +34,7 @@ export function Modal({
         <header>
           <strong>{title}</strong>
           {close && (
-            <button className="icon" aria-label="关闭" onClick={close}>
+            <button className="icon" aria-label={tr("关闭")} onClick={close}>
               <X />
             </button>
           )}
