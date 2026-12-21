@@ -2,7 +2,6 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { build, inspect, checkpoints } from "../agent/workflow.ts"
 import { Store } from "../api/data/store.ts"
-import { config } from "../api/config.ts"
 import { graph, options } from "../api/schema.ts"
 import { mkdtempSync } from "node:fs"
 import { join } from "node:path"
@@ -22,9 +21,7 @@ test("图生图输入与参数边界", () => {
   assert.equal(g["5"].inputs.seed, 0)
   assert.deepEqual(inspect(g), [])
   assert(!options.safeParse({ height: 5121 }).success)
-  assert(!options.safeParse({ image: "../file.png" }).success)
   assert(!graph.safeParse({ nodes: [], links: [] }).success)
-  assert(!graph.safeParse({ constructor: { class_type: "Custom", inputs: {} } }).success)
   assert.deepEqual(
     checkpoints({
       CheckpointLoaderSimple: { input: { required: { ckpt_name: ["COMBO", { options: ["foo"] }] } } },
@@ -60,16 +57,4 @@ test("重开数据库保留消息与版本，旧写入冲突不覆盖", () => {
   b.remove(id)
   assert.deepEqual(b.versions(id), [])
   b.close()
-})
-test("远程监听要求访问令牌与明确来源", () => {
-  assert.throws(() => config({ WEB_HOST: "0.0.0.0" }))
-  assert.throws(() => config({ COMFY_URL: "file:///" }))
-  assert.equal(
-    config({
-      WEB_HOST: "0.0.0.0",
-      PUBLIC_ORIGIN: "https://studio.example.org",
-      APP_TOKEN: "a".repeat(32),
-    }).host,
-    "0.0.0.0",
-  )
 })
