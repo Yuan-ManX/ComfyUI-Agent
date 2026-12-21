@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright-core"
 import { existsSync } from "node:fs"
 if (existsSync(".env")) process.loadEnvFile(".env")
-const base = "http://127.0.0.1:4000"
+const base = "http://127.0.0.1:6100"
 const headers = { "x-comfy-agent": "1" }
 if (process.env.APP_TOKEN) headers.authorization = "Bearer " + process.env.APP_TOKEN
 const check = () => fetch(base + "/api/status", { headers }).then((r) => r.json())
@@ -12,7 +12,7 @@ while (["source", "dependencies", "starting"].includes(status.phase) && Date.now
   await new Promise((done) => setTimeout(done, 1500))
   status = await check()
 }
-assert(status.online, "Engine unavailable: " + status.phase)
+assert(status.online, "Engine unavailable")
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome" })
 let session
 try {
@@ -22,7 +22,7 @@ try {
     await page.addInitScript((key) => sessionStorage.setItem("access", key), process.env.APP_TOKEN)
   const click = (name) => page.getByRole("button", { name, exact: true }).first().click()
   const errors = []
-  page.on("pageerror", (e) => errors.push(e.message))
+  page.on("pageerror", () => errors.push("Page error"))
   await page.goto(base, { waitUntil: "networkidle" })
   const created = page.waitForResponse(
     (r) => r.url().endsWith("/sessions") && r.request().method() === "POST",
@@ -47,13 +47,13 @@ try {
   await page.getByLabel("来源节点").selectOption("3")
   await click("连接")
   await click("校验")
-  await page.getByText("在线校验 · 通过").waitFor()
+  await page.getByText("内置引擎校验 · 通过").waitFor()
   await click("保存版本")
   await click("运行工作流")
   const submitted = page.waitForResponse((r) => r.url().endsWith("/run"))
   await click("确认提交")
   const job = await (await submitted).json()
-  assert(job.id, JSON.stringify(job))
+  assert(job.id, "Job submission failed")
   const preview = page.locator(".media img").first()
   await preview.waitFor({ timeout: 60000 })
   await page.waitForFunction(() => document.querySelector(".media img")?.naturalWidth === 256)
@@ -79,7 +79,7 @@ try {
       body: JSON.stringify(body),
     })
     const data = await r.json()
-    assert.ok(r.ok, JSON.stringify(data))
+    assert.ok(r.ok, "Workflow request failed")
     return data
   }
   const reloaded = await json("/graph", "PUT", {
@@ -103,7 +103,7 @@ try {
   )
   console.log("ComfyUI LoadImage round trip passed")
   if (status.phase === "ready") {
-    await click("原生 ComfyUI")
+    await click("原生画布")
     page.once("dialog", (dialog) => dialog.accept())
     await page.getByRole("button", { name: "发送到原生画布" }).click({ timeout: 60000 })
     await page.getByText("已发送到原生画布").waitFor()
@@ -112,7 +112,7 @@ try {
     )
     await click("读取到 Agent")
     const synced = await (await saved).json()
-    assert.equal(synced.graph["1"].inputs.image, image)
+    assert(synced.graph["1"].inputs.image === image, "Image reference changed")
     assert.equal(synced.graph["2"].class_type, "PreviewImage")
     console.log("Native canvas round trip passed")
   }

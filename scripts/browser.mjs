@@ -1,6 +1,6 @@
 import { chromium } from "playwright-core"
 import assert from "node:assert/strict"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 const dir = await mkdtemp(join(tmpdir(), "comfy-ui-"))
@@ -11,7 +11,7 @@ const browser = await chromium.launch({
 const errors = []
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  await page.addInitScript(() => sessionStorage.setItem("studio.canvas","light"))
+  await page.addInitScript(() => sessionStorage.setItem("studio.canvas", "light"))
   page.setDefaultTimeout(6500)
   page.on("pageerror", () => errors.push("page error"))
   page.on("console", (e) => {
@@ -27,8 +27,14 @@ try {
   }
   // Keep the screenshots free of conversation titles from the local workspace.
   await page.route("**/api/sessions", (route) => route.fulfill({ json: [] }), { times: 1 })
-  await page.goto("http://127.0.0.1:4000/", { waitUntil: "networkidle" })
-  assert.equal(await page.title(), "ComfyUI-Agent")
+  await page.goto("http://127.0.0.1:6100/", { waitUntil: "networkidle" })
+  const locale = page.locator("header.top select")
+  assert.equal(await locale.inputValue(), "en")
+  for (const lang of ["ja", "ko", "es", "zh-CN"]) {
+    await locale.selectOption(lang)
+    assert.equal(await page.locator("html").getAttribute("lang"), lang)
+  }
+  assert.equal(await page.title(), "ComfyUI-Agent： 创作工作台")
   const icons = await page
     .locator('link[rel="icon"],link[rel="apple-touch-icon"]')
     .evaluateAll((links) => links.map((link) => link.href))
@@ -56,7 +62,75 @@ try {
   }
   await checkDocked()
   assert.equal(await page.locator(".history button").count(), 0)
+  assert.equal(await page.locator(".choice:not(.mode)").textContent(), "16:9")
   await shot("home")
+  await page.getByLabel("创作描述").fill("draft")
+  await click("工作流调参")
+  const tuneSteps = page.getByLabel("#5 采样步数", { exact: true })
+  const reviewChanges = page.getByRole("button", { name: "检查修改", exact: true })
+  await tuneSteps.fill("151")
+  assert(await reviewChanges.isDisabled())
+  await tuneSteps.fill("36")
+  await click("交换 #4 宽高")
+  await click("撤销调参")
+  assert.equal(await page.getByLabel("#4 宽度", { exact: true }).inputValue(), "1280")
+  await click("重做调参")
+  await page.getByLabel("筛选可调参数").fill("width")
+  assert(await tuneSteps.isHidden())
+  await reviewChanges.click()
+  assert.equal(await page.locator(".tuning-review del").count(), 3)
+  await click("撤回 #4 width")
+  await page.keyboard.press("Escape")
+  assert(await page.locator(".tuning").isVisible())
+  page.once("dialog", (dialog) => dialog.accept())
+  await click("关闭调参")
+  assert.equal(await page.getByLabel("创作描述").inputValue(), "draft")
+  await page.getByLabel("创作描述").fill("")
+  console.log("Tuning validation, undo, filter and discard passed")
+  await click("放大示例")
+  const viewer = page.getByRole("dialog", { name: "图像查看器" })
+  await click("对比")
+  const boundary = viewer.getByRole("slider")
+  await boundary.press("ArrowRight")
+  assert.equal(await boundary.getAttribute("aria-valuenow"), "52")
+  await click("交换左右图片")
+  assert.match(await viewer.locator(".viewer-tag.a").innerText(), /霓虹回声/)
+  await click("放大图片")
+  assert.equal(await viewer.locator(".viewer-scale").innerText(), "125%")
+  await click("适应窗口")
+  await click("关闭查看器")
+  assert.equal(await page.locator(".sample-card h2").textContent(), "越过晨昏线")
+  await click("调整示例宽度")
+  await page.locator(".size-presets").getByText("3:4").click()
+  await click("交换宽高")
+  assert.equal(await page.locator(".size-edit [name=width]").inputValue(), "1152")
+  assert.equal(await page.locator(".size-edit [name=height]").inputValue(), "864")
+  await page.keyboard.press("Escape")
+  await click("取消节点选择")
+  await click("专注画布")
+  assert(await sidebar.isHidden())
+  assert(await page.locator(".studio").isHidden())
+  await page.keyboard.press("Escape")
+  await checkDocked()
+  await page.locator(".outline-panel .node-browser button").nth(4).click()
+  await page.locator('.react-flow__node.selected[data-id="5"]').waitFor()
+  await click("连线")
+  await click("定位节点 #2 positive")
+  await page.locator('.react-flow__node.selected[data-id="2"]').waitFor()
+  await click("定位节点 #5 positive")
+  await page.locator('.react-flow__node.selected[data-id="5"]').waitFor()
+  await click("居中显示所有节点")
+  await click("取消节点选择")
+  const prompt = page.getByLabel("创作描述")
+  await prompt.fill("/che")
+  await prompt.press("Tab")
+  assert.equal(await prompt.inputValue(), "/check")
+  await prompt.fill("")
+  assert.equal(await page.locator(".thumbnails button").count(), 12)
+  await page.locator(".sample-card").press("ArrowRight")
+  assert.equal(await page.locator(".sample-card h2").textContent(), "霓虹回声")
+  await click("上一张示例")
+  await click("新建对话")
   await click("搜索对话")
   await click("关闭")
   await checkDocked()
@@ -122,7 +196,7 @@ try {
   assert(await page.locator(".tools .choice").isHidden())
   await mode.click()
   assert.equal(await mode.getAttribute("aria-pressed"), "false")
-  await click("连接设置")
+  await click("工作台设置")
   await click("关闭")
   await view(320, 690)
   assert(await page.locator(".tools").evaluate((el) => el.scrollWidth <= el.clientWidth))
@@ -163,7 +237,7 @@ try {
   assert((await page.getByLabel("创作描述").inputValue()).includes("银发"))
   await click("查看全部")
   await click("换一组")
-  await click("电影感人像")
+  await page.locator("dialog").getByText("电影感人像").click()
   const input = page.getByLabel("创作描述")
   assert((await input.inputValue()).includes("橙色冲锋衣"))
   assert.equal(await page.locator(".sample-card h2").textContent(), "电影感人像")
@@ -171,7 +245,7 @@ try {
   await shot("tile")
   if (process.argv.includes("--preview")) process.exitCode = errors.length ? 1 : 0
   else {
-    const initial = await page.request.get("http://127.0.0.1:4000/api/status")
+    const initial = await page.request.get("http://127.0.0.1:6100/api/status")
     assert.equal((await initial.json()).model, null, "Use an isolated local-mode server for UI tests")
     const created = page.waitForResponse(
       (r) => r.url().endsWith("/sessions") && r.request().method() === "POST",
@@ -190,9 +264,25 @@ try {
       assert((await exporting).suggestedFilename().endsWith(".json"))
       await input.press("Enter")
       await page.getByText("工作流 v2", { exact: false }).first().waitFor()
+      await input.fill("@")
+      await page.getByLabel("搜索工作流节点").fill("sampler")
+      assert.equal(await page.locator(".node-menu .node-browser button").count(), 1)
+      await page.locator(".node-menu button").filter({ hasText: "KSampler" }).first().click()
+      await page.locator(".node-menu button").filter({ hasText: "steps" }).click()
+      assert.equal(await page.locator("#node-value").inputValue(), "30")
+      await page.getByLabel("滑动调整数值").fill("45")
+      assert.equal(await page.locator("#node-value").inputValue(), "45")
+      await click("还原")
+      assert.equal(await page.locator("#node-value").inputValue(), "30")
+      await page.keyboard.press("Escape")
+      await input.fill("draft")
       await page.locator('.react-flow__node[data-id="5"]').click()
       await click("交给 Agent 修改")
-      assert.equal(await input.inputValue(), "/set 5 steps 30")
+      await page.locator(".node-menu button").filter({ hasText: "steps" }).click()
+      assert.equal(await page.locator("#node-value").inputValue(), "30")
+      assert.equal(await input.inputValue(), "draft")
+      await page.keyboard.press("Escape")
+      await input.fill("")
       await click("关闭参数")
       await click("工作流画布")
       await page.locator(".react-flow__node").first().waitFor()
@@ -262,8 +352,7 @@ try {
       assert.equal(await page.locator(".react-flow__node").count(), 8)
       await click("放弃修改")
       await click("返回对话")
-      const status = await (await page.request.get("http://127.0.0.1:4000/api/status")).json()
-      const origin = new URL(status.comfyUI || status.comfy).origin
+      const origin = "http://127.0.0.1:7100"
       await page.route(origin + "/**", (route) => {
         const path = new URL(route.request().url()).pathname
         if (path === "/extensions/agent_bridge/bridge.js")
@@ -284,7 +373,7 @@ try {
           body: '<script type="module" src="/extensions/agent_bridge/bridge.js"></script>',
         })
       })
-      await click("原生 ComfyUI")
+      await click("原生画布")
       page.once("dialog", (d) => d.accept())
       await click("发送到原生画布")
       await page.getByText("已发送到原生画布").waitFor()
@@ -314,12 +403,12 @@ try {
       await click("新建对话")
     } finally {
       if (session.id)
-        await page.request.delete("http://127.0.0.1:4000/api/sessions/" + session.id, {
+        await page.request.delete("http://127.0.0.1:6100/api/sessions/" + session.id, {
           headers: { "x-comfy-agent": "1" },
         })
     }
   }
-  await page.goto("http://127.0.0.1:4000/#idea=orbit&ratio=3%3A4&steps=40")
+  await page.goto("http://127.0.0.1:6100/?lang=zh-CN#idea=orbit&ratio=3%3A4&steps=40")
   await page.reload({ waitUntil: "networkidle" })
   assert((await input.inputValue()).includes("宇航员"))
   assert.equal(await page.locator(".choice:not(.mode)").textContent(), "3:4")
@@ -332,11 +421,11 @@ try {
   await page.route("**/api/status", (route) =>
     route.fulfill({
       json: {
-        phase: "external",
+        phase: "ready",
+        resources: true,
         online: true,
         model: null,
-        device: "test",
-        comfy: "http://127.0.0.1:8188",
+        version: "test",
       },
     }),
   )
@@ -357,8 +446,35 @@ try {
   await page.getByLabel("来源节点").waitFor()
   assert.equal(requests.size, 6)
   assert([...requests.values()].every((n) => n === 1))
+  await click("新建对话")
+  const fixture = { id: "fixture", revision: 0, graph: {}, messages: [], title: "Test", updated: 0 }
+  await page.route("**/api/sessions", (route) =>
+    route.fulfill({ json: route.request().method() === "POST" ? fixture : [] }),
+  )
+  await page.route("**/api/sessions/fixture/graph", (route) => {
+    const { graph, revision } = route.request().postDataJSON()
+    return route.fulfill({ json: { ...fixture, graph, revision: revision + 1 } })
+  })
+  await page.route("**/api/sessions/fixture/versions/1", (route) => route.fulfill({ json: selected }))
+  await page.route("**/api/sessions/fixture/versions", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/models", (route) => route.fulfill({ json: ["fixture.safetensors"] }))
+  await page.route("**/api/validate", (route) => {
+    const graph = route.request().postDataJSON()
+    const issues = graph[1].inputs.ckpt_name === "fixture.safetensors" ? [] : ["missing"]
+    return route.fulfill({ json: { online: true, issues } })
+  })
+  await click("运行工作流")
+  await page.locator("dialog select").selectOption("fixture.safetensors")
+  const submit = page.getByRole("button", { name: "确认提交" })
+  assert(await submit.isDisabled())
+  await click("保存并重新校验")
+  await page.getByText("工作流校验通过").waitFor()
+  assert(await submit.isEnabled())
+  await click("关闭")
+  console.log("Checkpoint selection and preflight passed")
   assert.deepEqual(errors, [])
   console.log("UI passed")
 } finally {
   await browser.close()
+  await rm(dir, { recursive: true, force: true })
 }
