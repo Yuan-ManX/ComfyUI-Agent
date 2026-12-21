@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState, useRef } from "react"
+import { fitsWorkflow } from "../../shared/graph"
+import { tr, validationIssue } from "./i18n.ts"
+import type { CanvasHandle } from "../../shared/controls"
+import { useImperativeHandle, type Ref, useEffect, useMemo, useState, useRef } from "react"
 import {
   ReactFlow,
   applyNodeChanges,
@@ -45,31 +48,39 @@ function ViewControls() {
     <>
       {map && <MiniMap pannable zoomable nodeColor="#787f8d" maskColor="#0c0d10b8" />}
       <Panel position="bottom-left" className="zoom-bar">
-        <button aria-label="缩小" title="缩小" onClick={() => void api.zoomOut({ duration: 160 })}>
+        <button
+          aria-label={tr("缩小")}
+          title={tr("缩小")}
+          onClick={() => void api.zoomOut({ duration: 160 })}
+        >
           <Minus />
         </button>
         <button
-          aria-label="重置缩放"
-          title="重置缩放"
+          aria-label={tr("重置缩放")}
+          title={tr("重置缩放")}
           onClick={() => void api.zoomTo(1, { duration: 180 })}
         >
           {Math.round(zoom * 100)}%
         </button>
-        <button aria-label="放大" title="放大" onClick={() => void api.zoomIn({ duration: 160 })}>
+        <button
+          aria-label={tr("放大")}
+          title={tr("放大")}
+          onClick={() => void api.zoomIn({ duration: 160 })}
+        >
           <Plus />
         </button>
         <span className="divider" />
         <button
-          aria-label="适应画布"
-          title="适应画布"
+          aria-label={tr("适应画布")}
+          title={tr("适应画布")}
           onClick={() => void api.fitView({ padding: 0.12, duration: 200 })}
         >
           <Maximize />
         </button>
         <button
           className="map-switch"
-          aria-label="小地图"
-          title="小地图"
+          aria-label={tr("小地图")}
+          title={tr("小地图")}
           aria-pressed={map}
           onClick={() => show(!map)}
         >
@@ -88,8 +99,11 @@ const edgeTypes = {
   ),
 }
 export default function Canvas({
+  controlRef,
   chat,
-  ask,
+  selectedNode,
+  editNode,
+  nodeSelected,
   preview,
   onDirty,
   importGraph,
@@ -100,8 +114,11 @@ export default function Canvas({
   online,
   models,
 }: {
+  controlRef: Ref<CanvasHandle>
   chat: Session
-  ask: (prompt: string) => void
+  selectedNode?: string
+  editNode: (id: string) => void
+  nodeSelected: (id: string) => void
   preview?: Preview
   onDirty: (v: boolean) => void
   importGraph: () => void
@@ -139,7 +156,7 @@ export default function Canvas({
           ),
         )
     } catch {
-      notify("当前标签页无法保存节点布局")
+      notify(tr("当前标签页无法保存节点布局"))
     }
   }
   const viewport = useRef<ReactFlowInstance | null>(null)
@@ -178,7 +195,8 @@ export default function Canvas({
   }
   const [raw, setRaw] = useState("")
   const [selected, select] = useState(
-    Object.keys(graph).find((id) => graph[id].class_type === "CheckpointLoaderSimple") ||
+    selectedNode ||
+      Object.keys(graph).find((id) => graph[id].class_type === "CheckpointLoaderSimple") ||
       Object.keys(graph)[0],
   )
   const [versions, setVersions] = useState<Version[]>([])
@@ -279,8 +297,7 @@ export default function Canvas({
         const g = JSON.parse(raw) as Graph
         if (
           !g ||
-          !Object.keys(g).length ||
-          Object.keys(g).length > 500 ||
+          !fitsWorkflow(g) ||
           typeof g !== "object" ||
           Array.isArray(g) ||
           !Object.values(g).every(
@@ -299,7 +316,7 @@ export default function Canvas({
       } else if (name === "JSON") setRaw(json(graph))
       set(name)
     } catch {
-      setIssues("请检查 JSON 结构，节点需要 class_type 与 inputs")
+      setIssues(tr("请检查 JSON 结构，节点需要 class_type 与 inputs"))
     }
   }
   async function validate() {
@@ -310,7 +327,9 @@ export default function Canvas({
         JSON.parse(draft),
       )
       setIssues(
-        (result.online ? "在线校验" : "本地结构校验") + " · " + (result.issues.join(" / ") || "通过"),
+        (result.online ? tr("内置引擎校验") : tr("工作流结构校验")) +
+          " · " +
+          (result.issues.map(validationIssue).join(" / ") || tr("通过")),
       )
     } catch (e) {
       setIssues(errorText(e))
@@ -327,8 +346,31 @@ export default function Canvas({
       busy(false)
     }
   }
+  function arrange() {
+    updateLayout(flow.nodes)
+    remember(true)
+    requestAnimationFrame(() => void viewport.current?.fitView({ padding: 0.12 }))
+  }
+  function focus(id: string) {
+    if (!Object.hasOwn(graph, id)) return notify(tr("当前画布没有这个节点"))
+    select(id)
+    nodeSelected(id)
+    void viewport.current?.fitView({ nodes: [{ id }], maxZoom: 1.25, duration: 250 })
+  }
+  useImperativeHandle(controlRef, () => ({
+    control({ name, arg }) {
+      if (locked || saving) return notify(tr("请等待画布就绪"))
+      if (name === "save") return void persist()
+      if (tab !== "画布") return notify(tr("请先返回画布视图"))
+      if (name === "focus" && arg) return focus(arg)
+      if (name === "fit") return void viewport.current?.fitView({ padding: 0.12, duration: 200 })
+      if (name === "layout") return arrange()
+      if (name === "undo" || name === "redo") return travel(name === "undo")
+      notify(tr("请先切换到原生画布"))
+    },
+  }))
   return (
-    <section className="canvas-pane" aria-label="工作流编辑器" inert={locked || saving}>
+    <section className="canvas-pane" aria-label={tr("工作流编辑器")} inert={locked || saving}>
       <div className="canvas-bar">
         {[
           ["画布", Workflow],
@@ -336,52 +378,53 @@ export default function Canvas({
           ["版本", History],
         ].map(([name, Icon]) => (
           <button
-            key={String(name)}
+            key={tr(String(name))}
             className={tab === name ? "selected" : ""}
             aria-pressed={tab === name}
             onClick={() => changeTab(String(name))}
           >
             <Icon size={16} />
-            {String(name)}
+            {tr(String(name))}
           </button>
         ))}
         <div className="spacer" />
-        <button onClick={importGraph} title="导入工作流" aria-label="导入 JSON">
+        <button onClick={importGraph} title={tr("导入工作流")} aria-label={tr("导入 JSON")}>
           <Plus size={16} />
-          导入
+          {tr("导入")}
         </button>
         <button
-          title="导出当前草稿"
+          title={tr("导出当前草稿")}
           onClick={() => {
             try {
               download(chat.title, JSON.parse(draft))
             } catch {
-              setIssues("请检查 JSON 格式")
+              setIssues(tr("请检查 JSON 格式"))
             }
           }}
         >
           <Download size={16} />
-          导出
+          {tr("导出")}
         </button>
         <button onClick={validate}>
           <ScanSearch size={16} />
-          校验
+          {tr("校验")}
         </button>
         {dirty ? (
           <>
             <button className="primary" disabled={saving} onClick={persist}>
               <Save size={16} />
-              保存版本
+              {tr("保存版本")}
             </button>
             <button
-              title="放弃修改"
-              aria-label="放弃修改"
+              data-discard
+              title={tr("放弃修改")}
+              aria-label={tr("放弃修改")}
               onClick={() => {
                 change(chat.graph)
                 select(Object.keys(chat.graph)[0])
                 inspect(false)
                 set("画布")
-                setLabel("编辑工作流")
+                setLabel(tr("编辑工作流"))
               }}
             >
               <X size={16} />
@@ -390,7 +433,7 @@ export default function Canvas({
         ) : (
           <button className="primary" onClick={run}>
             <Play size={15} fill="currentColor" />
-            运行工作流
+            {tr("运行工作流")}
           </button>
         )}
       </div>
@@ -399,16 +442,16 @@ export default function Canvas({
           <div className="tool-group">
             <button
               disabled={!undo.current.length}
-              aria-label="撤销"
-              title="撤销"
+              aria-label={tr("撤销")}
+              title={tr("撤销")}
               onClick={() => travel(true)}
             >
               <Undo2 size={15} />
             </button>
             <button
               disabled={!redo.current.length}
-              aria-label="重做"
-              title="重做"
+              aria-label={tr("重做")}
+              title={tr("重做")}
               onClick={() => travel(false)}
             >
               <Redo2 size={15} />
@@ -416,12 +459,8 @@ export default function Canvas({
             <i className="divider" />
             <select
               value={selected || ""}
-              aria-label="定位节点"
-              onChange={(e) => {
-                const id = e.currentTarget.value
-                select(id)
-                void viewport.current?.fitView({ nodes: [{ id }], maxZoom: 1.25, duration: 250 })
-              }}
+              aria-label={tr("定位节点")}
+              onChange={(e) => focus(e.currentTarget.value)}
             >
               {Object.entries(graph).map(([id, n]) => (
                 <option key={id} value={id}>
@@ -429,15 +468,9 @@ export default function Canvas({
                 </option>
               ))}
             </select>
-            <button
-              onClick={() => {
-                updateLayout(flow.nodes)
-                remember(true)
-                requestAnimationFrame(() => void viewport.current?.fitView({ padding: 0.12 }))
-              }}
-            >
+            <button onClick={arrange}>
               <LayoutDashboard size={14} />
-              整理布局
+              {tr("整理布局")}
             </button>
           </div>
           <div className="tool-group">
@@ -448,11 +481,11 @@ export default function Canvas({
               }}
             >
               <Plus size={14} />
-              添加节点
+              {tr("添加节点")}
             </button>
             <button
-              aria-label="节点参数"
-              title="节点参数"
+              aria-label={tr("节点参数")}
+              title={tr("节点参数")}
               onClick={() => {
                 add(false)
                 inspect(!editing)
@@ -473,26 +506,26 @@ export default function Canvas({
       )}
       {tab === "版本" ? (
         <div className="versions">
-          {!versions.length && <p>保存工作流后即可查看历史版本。</p>}
+          {!versions.length && <p>{tr("保存工作流后即可查看历史版本。")}</p>}
           {versions.map((v) => (
             <button
               key={v.revision}
               onClick={async () => {
                 try {
                   const g = await api<Graph>("/sessions/" + chat.id + "/versions/" + v.revision)
-                  setLabel("恢复 v" + v.revision)
+                  setLabel(tr("恢复 v") + v.revision)
                   if (json(g) !== json(graph)) change(g)
                   select(Object.keys(g)[0])
                   set("画布")
-                  setIssues("正在预览 v" + v.revision + "。保存为新版本后生效。")
+                  setIssues(tr("正在预览 v") + v.revision + tr("。保存为新版本后生效。"))
                 } catch (e) {
                   setIssues(errorText(e))
                 }
               }}
             >
               <b>v{v.revision}</b>
-              <span className="cut">{v.label}</span>
-              <small>{new Date(v.created).toLocaleString()}</small>
+              <span className="cut">{tr(v.label)}</span>
+              <small>{new Date(v.created).toLocaleString(document.documentElement.lang)}</small>
             </button>
           ))}
         </div>
@@ -500,7 +533,7 @@ export default function Canvas({
         <textarea
           className="code"
           value={raw}
-          aria-label="工作流 JSON"
+          aria-label={tr("工作流 JSON")}
           onChange={(e) => setRaw(e.target.value)}
           spellCheck={false}
         />
@@ -522,7 +555,10 @@ export default function Canvas({
               fitViewOptions={{ padding: 0.12 }}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
-              onPaneClick={() => inspect(false)}
+              onPaneClick={() => {
+                inspect(false)
+                nodeSelected("")
+              }}
               onConnect={({ source, target, sourceHandle, targetHandle }) => {
                 if (
                   !targetHandle ||
@@ -564,6 +600,7 @@ export default function Canvas({
               nodesDraggable
               deleteKeyCode={null}
               onNodeClick={(_, node) => {
+                nodeSelected(node.id)
                 select(node.id)
                 add(false)
                 inspect(true)
@@ -572,7 +609,7 @@ export default function Canvas({
               <Background gap={22} size={1.35} color="#45474b" />
               <ViewControls />
               <Panel position="bottom-center" className="graph-stats">
-                {flow.nodes.length} 个节点 · {flow.edges.length} 条连线
+                {flow.nodes.length} {tr("个节点 ·")} {flow.edges.length} {tr("条连线")}
               </Panel>
             </ReactFlow>
           )}
@@ -590,7 +627,7 @@ export default function Canvas({
               selected={selected}
               models={models}
               online={online}
-              ask={ask}
+              editNode={editNode}
               report={setIssues}
               change={(next, id) => {
                 change(next)
