@@ -13,8 +13,12 @@ const key = (value) =>
       : v,
   )
 
+let branchMenu = () => []
 app.registerExtension({
   name: "ComfyUI.AgentBridge",
+  getNodeMenuItems(node) {
+    return branchMenu(node)
+  },
   setup() {
     if (window.parent === window) return
     const api = window.comfyAPI?.api?.api
@@ -32,10 +36,38 @@ app.registerExtension({
       }
     `
     document.head.append(style)
+    const previewLabels = {
+      en: "Preview",
+      "zh-CN": "示例预览",
+      ja: "プレビュー",
+      ko: "미리 보기",
+      es: "Ejemplo",
+    }
+    let language = "en"
+    let localizing = Promise.resolve()
     let host, baseline, previous, context, pendingRead
     let busy = false
     const reply = (type, payload = {}) => {
       if (host) window.parent.postMessage({ channel, type, ...payload }, host)
+    }
+    const labels = {
+      en: "Branch prompt",
+      "zh-CN": "分支提示词",
+      ja: "分岐のプロンプト",
+      ko: "분기 프롬프트",
+      es: "Prompt de la rama",
+    }
+    branchMenu = (node) => {
+      if (!context || busy || !["PreviewImage", "SaveImage"].includes(node?.type)) return []
+      const session = context
+      return [
+        {
+          content: "Agent · " + labels[language],
+          callback: () => {
+            if (session === context && !busy) reply("branch", { session, node: String(node.id) })
+          },
+        },
+      ]
     }
     // Send only the selected ID. Editable values come from the saved studio graph.
     function selection(type) {
@@ -99,7 +131,7 @@ app.registerExtension({
         ctx.fillStyle = "#fff"
         ctx.font = "14px sans-serif"
         ctx.textAlign = "center"
-        ctx.fillText("示例预览", 56, height - 24)
+        ctx.fillText(previewLabels[language], 56, height - 24, 72)
         ctx.restore()
       }
       artwork = { node, draw, original, bitmap }
@@ -107,6 +139,34 @@ app.registerExtension({
       app.canvas?.setDirty(true, true)
     }
     const snapshot = async () => (await app.graphToPrompt()).output
+    // The editor can retain the previous locale's constructor title after reloading definitions.
+    // Translate the rendered label only. Persisted titles must survive locale changes.
+    const decorated = new WeakSet()
+    function refreshTitles() {
+      for (const node of app.graph?.nodes ?? []) {
+        if (decorated.has(node) || typeof node.getTitle !== "function") continue
+        const original = node.getTitle
+        node.getTitle = function (...args) {
+          const title = original.apply(this, args)
+          return title === this.constructor.title
+            ? this.constructor.nodeData?.display_name || title
+            : title
+        }
+        decorated.add(node)
+      }
+      app.canvas?.setDirty(true, true)
+    }
+    // ComfyUI translates the default node titles in place when the locale changes.
+    // Custom titles and all executable inputs still participate in conflict detection.
+    function fingerprint(graph) {
+      const entries = Object.entries(graph).map(([id, item]) => {
+        const node = app.graph?.getNodeById(Number(id))
+        if (!node || item._meta?.title !== node.constructor.title) return [id, item]
+        const { title, ...meta } = item._meta ?? {}
+        return [id, { ...item, _meta: meta }]
+      })
+      return key(Object.fromEntries(entries))
+    }
     // The queue response is authoritative. Never resubmit a native run through the studio.
     if (api?.queuePrompt) {
       const submit = api.queuePrompt.bind(api)
@@ -125,7 +185,7 @@ app.registerExtension({
       timer = setTimeout(async () => {
         if (busy || baseline === undefined) return
         try {
-          const current = key(await snapshot())
+          const current = fingerprint(await snapshot())
           if (!busy && current !== baseline) clearArtwork()
           if (!busy) reply("dirty", { value: current !== baseline })
         } catch {
@@ -323,6 +383,34 @@ app.registerExtension({
         return reply("ready", { live: true })
       }
       if (host !== origin) return
+      if (type === "language" && Object.hasOwn(previewLabels, data.language)) {
+        language = data.language
+        app.canvas?.setDirty(true, true)
+        const settings = app.extensionManager?.setting
+        const locale = language === "zh-CN" ? "zh" : language
+        // Changing Comfy.Locale reloads the native node definitions. Let the editor
+        // finish before it receives another graph, without blocking a manual read.
+        localizing = localizing
+          .then(async () => {
+            if (!settings || settings.get("Comfy.Locale") === locale) return
+            const canvas = app.canvas?.canvas
+            if (!canvas) return
+            const loaded = new Promise((resolve) => {
+              const complete = () => {
+                clearTimeout(timer)
+                canvas.removeEventListener("litegraph:set-graph", complete)
+                resolve()
+              }
+              const timer = setTimeout(complete, 1800)
+              canvas.addEventListener("litegraph:set-graph", complete, { once: true })
+            })
+            await settings.set("Comfy.Locale", locale)
+            await loaded
+            refreshTitles()
+          })
+          .catch(() => reply("localeError"))
+        return
+      }
       if (type === "cover" && data.bitmap instanceof ImageBitmap)
         return decorate(data.sample, data.bitmap)
       if (type === "control") {
@@ -340,7 +428,7 @@ app.registerExtension({
         } finally {
           busy = false
           try {
-            reply("dirty", { value: key(await snapshot()) !== baseline })
+            reply("dirty", { value: fingerprint(await snapshot()) !== baseline })
           } catch {
             reply("dirty", { value: true })
           }
@@ -351,13 +439,14 @@ app.registerExtension({
       if (type === "target") return selection("target")
       if (type === "saved" && pendingRead?.id === id) {
         clearArtwork()
-        baseline = key(pendingRead.graph)
+        baseline = fingerprint(pendingRead.graph)
         previous = pendingRead.graph
         pendingRead = undefined
         context = session
         return
       }
       if (!["push", "sync", "pull"].includes(type)) return
+      if (type !== "pull") await localizing
       if (busy) return reply("error", { id })
       busy = true
       try {
@@ -366,16 +455,17 @@ app.registerExtension({
           reply("graph", pendingRead)
           return
         }
-        if (type === "sync" && baseline !== undefined && key(await snapshot()) !== baseline)
+        if (type === "sync" && baseline !== undefined && fingerprint(await snapshot()) !== baseline)
           return reply("conflict", { id })
         clearArtwork()
         if (type === "push" || context?.id !== session?.id || !patch(graph)) {
           await app.loadApiJson(structuredClone(graph), "agent-workflow.json")
+          refreshTitles()
           requestAnimationFrame(() => requestAnimationFrame(() => fit(true)))
         }
         previous = graph
         context = session
-        baseline = key(await snapshot())
+        baseline = fingerprint(await snapshot())
         reply("loaded", { id })
       } catch {
         reply("error", { id })
