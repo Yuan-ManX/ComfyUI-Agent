@@ -1,3 +1,5 @@
+import { fitsWorkflow } from "../shared/graph.ts"
+import { languages } from "../shared/language.ts"
 import { z } from "zod"
 export const key = z
   .string()
@@ -30,14 +32,11 @@ export const graph = z
       _meta: z.object({ title: z.string().optional() }).optional(),
     }),
   )
-  .refine(
-    (g) =>
-      Object.keys(g).length > 0 && Object.keys(g).length <= 500 && JSON.stringify(g).length <= 500000,
-    "请使用包含 1–500 个节点且小于 500k 字符的 ComfyUI API 格式 JSON",
-  )
+  .refine(fitsWorkflow, "请使用包含 1–500 个节点且小于 500k 字符的 ComfyUI API 格式 JSON")
 export const jobId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
 
 export const turn = z.strictObject({
+  language: z.enum(Object.keys(languages) as (keyof typeof languages)[]).optional(),
   text: z.string().trim().min(1).max(12000),
   revision,
   initialGraph: graph.optional(),

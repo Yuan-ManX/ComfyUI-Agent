@@ -16,8 +16,9 @@ const hash = (v: string) => createHash("sha256").update(v).digest()
 export function createServer(cfg = config(), logger = true) {
   const comfy = new Comfy(cfg)
   const ticket = crypto.randomUUID()
+  const canvas = new AbortController()
   const app = Fastify({
-    serverFactory: (handler) => canvasServer(handler, comfy.runtime, ticket),
+    serverFactory: (handler) => canvasServer(handler, comfy.runtime, ticket, canvas.signal),
     logger: logger
       ? {
           level: "info",
@@ -84,6 +85,8 @@ export function createServer(cfg = config(), logger = true) {
     void jobs.refresh().catch(() => app.log.warn("ComfyUI queue unavailable"))
   }, 2500)
   timer.unref()
+  // A live editor socket would otherwise keep HTTP shutdown waiting for the engine.
+  app.addHook("preClose", async () => canvas.abort())
   app.addHook("onClose", async () => {
     clearInterval(timer)
     await comfy.runtime.close()

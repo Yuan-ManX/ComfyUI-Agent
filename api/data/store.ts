@@ -24,10 +24,15 @@ export class Store {
    CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(session,id);
    CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY, session TEXT,revision INTEGER, created INTEGER NOT NULL,status TEXT NOT NULL,
-    error TEXT NOT NULL DEFAULT '',assets TEXT NOT NULL DEFAULT '[]',
+    error TEXT NOT NULL DEFAULT '',assets TEXT NOT NULL DEFAULT '[]',targets TEXT,
     FOREIGN KEY(session,revision) REFERENCES versions(session,revision) ON DELETE CASCADE);
    CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);
-   PRAGMA user_version=1;`)
+   `)
+    // Existing local databases predate output selection. NULL keeps full-run semantics.
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('jobs') WHERE name='targets'").get())
+      this.db.exec("ALTER TABLE jobs ADD COLUMN targets TEXT")
+    if (Number(this.db.prepare("PRAGMA user_version").get()?.user_version) < 2)
+      this.db.exec("PRAGMA user_version=2")
   }
   list() {
     return this.db.prepare("SELECT * FROM sessions ORDER BY updated DESC,rowid DESC").all() as Summary[]
@@ -109,10 +114,12 @@ export class Store {
       throw new Problem(409, "请先等待任务结束或取消任务")
     this.db.prepare("DELETE FROM sessions WHERE id=?").run(id)
   }
-  addJob(id: string, chat: Session) {
+  addJob(id: string, chat: Session, targets?: string[]) {
     this.db
-      .prepare("INSERT INTO jobs(id,session,revision,created,status) VALUES(?,?,?,?,'pending')")
-      .run(id, chat.id, chat.revision, Date.now())
+      .prepare(
+        "INSERT INTO jobs(id,session,revision,created,status,targets) VALUES(?,?,?,?,'pending',?)",
+      )
+      .run(id, chat.id, chat.revision, Date.now(), targets ? JSON.stringify(targets) : null)
     return this.job(id)
   }
   private select(where: string, ...args: string[]) {
@@ -123,7 +130,14 @@ export class Store {
           " ORDER BY created DESC",
       )
       .all(...args)
-      .map((r) => ({ ...r, assets: JSON.parse(String(r.assets)) }) as Job)
+      .map(
+        (r) =>
+          ({
+            ...r,
+            targets: r.targets ? JSON.parse(String(r.targets)) : undefined,
+            assets: JSON.parse(String(r.assets)),
+          }) as Job,
+      )
   }
   jobs() {
     return this.select("")

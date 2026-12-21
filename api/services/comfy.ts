@@ -2,6 +2,7 @@ import { Runtime } from "../../comfyui/runtime.ts"
 import { version } from "../../comfyui/install.ts"
 import { z } from "zod"
 import { sensitive } from "../../agent/privacy.ts"
+import { hasBrokenInput } from "../../agent/wiring.ts"
 import { checkpoints, inspect, type Catalog } from "../../agent/workflow.ts"
 import { engineLabels, type Graph, type Asset, type Status } from "../../shared/types.ts"
 import type { Config } from "../config.ts"
@@ -118,19 +119,47 @@ export class Comfy {
     const issues = inspect(graph, catalog)
     if (catalog && Object.values(graph).some((n) => !Object.hasOwn(catalog, n.class_type)))
       issues.push("请到工作台「模型与节点」中检查缺失节点的安装和启用状态")
-    return { online: !!catalog, issues }
+    return {
+      online: !!catalog,
+      issues,
+      ...(catalog && issues.length && hasBrokenInput(graph, catalog) ? { brokenLinks: true } : {}),
+    }
   }
-  async submit(graph: Graph) {
+  async reviewChange(current: Graph, draft: Graph) {
+    const before = await this.diagnose(current)
+    const after = await this.diagnose(draft)
+    const known = new Set(before.issues)
+    return {
+      ...after,
+      accepted: (!before.online || after.online) && after.issues.every((issue) => known.has(issue)),
+    }
+  }
+  async submit(graph: Graph, targets?: string[]) {
     if (sensitive(JSON.stringify(graph), this.cfg, true))
       throw new Problem(400, "工作流包含本地路径或敏感数据，已阻止提交。")
-    const issues = inspect(graph, await this.catalog(true))
+    const catalog = await this.catalog(true)
+    if (targets) {
+      if (targets.some((id) => !Object.hasOwn(graph, id) || !catalog[graph[id].class_type]?.output_node))
+        throw new Problem(422, "当前引擎中找不到所选输出")
+      if (
+        Object.entries(graph).some(
+          ([id, n]) => catalog[n.class_type]?.output_node && !targets.includes(id),
+        )
+      )
+        throw new Problem(422, "所选分支依赖其他输出节点，请检查连线或运行完整工作流")
+    }
+    const issues = inspect(graph, catalog)
     if (issues.length) throw new Problem(422, issues.slice(0, 10).join("\n"))
     const result = await this.json<{ prompt_id: string }>(
       "/prompt",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ client_id: crypto.randomUUID(), prompt: graph }),
+        body: JSON.stringify({
+          client_id: crypto.randomUUID(),
+          prompt: graph,
+          partial_execution_targets: targets,
+        }),
       },
       30000,
     )

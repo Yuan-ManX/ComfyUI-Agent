@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util"
 import type { Store } from "../data/store.ts"
 import type { Comfy } from "./comfy.ts"
 import { Problem } from "../errors.ts"
+import { selectOutputs } from "../../shared/branches.ts"
 import { activeJob } from "../../shared/types.ts"
 
 export class Jobs {
@@ -10,12 +11,16 @@ export class Jobs {
     private store: Store,
     private comfy: Comfy,
   ) {}
-  async run(id: string, revision: number) {
+  async run(id: string, revision: number, targets?: string[]) {
     const chat = this.store.check(id, revision)
     if (!revision) throw new Problem(400, "请先创建工作流")
     if (this.store.pending().some((j) => j.session === id && j.revision === revision))
       throw new Problem(409, "此版本已在队列中")
-    return this.store.addJob(await this.comfy.submit(chat.graph), chat)
+    // Resolve IDs against the checked revision. A client never supplies a replacement graph here.
+    const plan = targets ? selectOutputs(chat.graph, targets) : { graph: chat.graph }
+    if (!plan) throw new Problem(422, "请重新选择画布上的图像输出节点")
+    const job = await this.comfy.submit(plan.graph, targets)
+    return this.store.addJob(job, chat, targets)
   }
   async adopt(id: string, session?: string, revision?: number) {
     const graph = await this.comfy.nativeGraph(id)
