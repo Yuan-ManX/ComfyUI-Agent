@@ -1,4 +1,5 @@
-import { branchRequest, planBranchPrompt } from "../shared/branch-prompt.ts"
+import { nodeIdPattern } from "../shared/graph.ts"
+import { outputRequest } from "../shared/output-edit.ts"
 import { translator, issueText } from "../shared/feedback.ts"
 import { traceImpact, impactNode } from "../shared/impact.ts"
 import { planSampling, samplingRequest, samplerIds, samplingIntent } from "../shared/sampling.ts"
@@ -6,8 +7,8 @@ import { command, batch } from "./node-ops.ts"
 import { engineLabels, isLink, type Graph, type Turn } from "../shared/types.ts"
 import { options } from "../api/schema.ts"
 import { Problem } from "../api/errors.ts"
-import type { Comfy } from "../api/services/comfy.ts"
-import { insertTransform } from "./wiring.ts"
+import type { RenderEngine } from "../api/services/render-engine.ts"
+import { insertTransform, planVariants } from "./wiring.ts"
 import { build } from "./workflow.ts"
 
 function impactReply(graph: Graph, id: string, say: ReturnType<typeof translator>) {
@@ -18,7 +19,7 @@ function impactReply(graph: Graph, id: string, say: ReturnType<typeof translator
   const labels = (ids: string[]) =>
     ids
       .slice(0, 8)
-      .map((key) => (/^\d+(?::\d+)*$/.test(key) ? "#" + key : say("自定义节点")))
+      .map((key) => (nodeIdPattern.test(key) ? "#" + key : say("自定义节点")))
       .join("、") + (ids.length > 8 ? " … " + ids.length + say(" 个节点") : "")
   return [
     say("修改 #{0} 可能影响 {1} 个下游节点。", id, downstream.length),
@@ -57,20 +58,36 @@ function parse(text: string, values: Turn["options"]) {
 export async function local(
   g: Graph,
   { text, options: values, language, selected }: Turn,
-  comfy: Comfy,
+  renderEngine: RenderEngine,
   tool: (name: string) => void,
   lastError?: string,
 ) {
   const say = translator(language)
   const issues = (list: string[]) => list.map((v) => issueText(v, language))
   const exists = Object.keys(g).length > 0
+  if (/^\/fork\b/.test(text)) {
+    if (values.mode === "inspect") return { text: say("只读诊断模式下无法修改工作流。") }
+    const [, output, ...effects] = text.trim().split(/\s+/)
+    tool("效果对照")
+    const plan = planVariants(g, await renderEngine.catalog(true), output, effects)
+    if (!plan) return { text: say("无法创建对照，请检查图像连线与可用效果。") }
+    tool("校验工作流")
+    return {
+      graph: plan.draft,
+      targets: plan.slots.map((s) => s.output),
+      text:
+        say("保留输出 #{0}，新增以下分支。确认后运行。", output) +
+        "\n\n" +
+        plan.slots.map((s) => "- " + s.effect + " #" + s.node + " → #" + s.output).join("\n"),
+    }
+  }
   if (/^\/insert\b/.test(text)) {
     if (values.mode === "inspect") return { text: say("只读诊断模式下无法修改工作流。") }
     const match = /^\/insert\s+#?(\d+(?::\d+)*)\s+(\w+)\s+([\w.:-]+)$/.exec(text)
     if (!match) return { text: say("用法 /insert 2 images ImageInvert") }
     const [, node, field, name] = match
     tool("检查输入连线")
-    const plan = insertTransform(g, await comfy.catalog(), node, field, name)
+    const plan = insertTransform(g, await renderEngine.catalog(), node, field, name)
     if (!plan) return { text: say("无法插入，请检查原连线、端口类型和必填参数。") }
     tool("插入处理节点")
     return {
@@ -83,26 +100,34 @@ export async function local(
     tool("追踪下游节点")
     return { text: impactReply(g, origin, say) }
   }
-  const edit = branchRequest(text)
+  const edit = outputRequest(text)
   if (edit) {
-    tool("分支提示词")
+    tool(edit.variation ? "另做一版" : "单独编辑输出")
     if (values.mode === "inspect") return { text: say("只读诊断模式下无法修改工作流。") }
-    const plan = planBranchPrompt(g, edit)
-    if (!plan.graph) return { text: say(plan.error) }
     tool("校验工作流")
-    const report = await comfy.reviewChange(g, plan.graph)
-    if (!report.accepted) return { text: say("分支校验失败，原工作流已保留。") }
+    const plan = await renderEngine.reviewOutput(g, edit)
+    if (!plan.graph) return { text: say(plan.error) }
     return {
       graph: plan.graph,
-      targets: [edit.output],
+      targets: [plan.output],
       text:
-        say("只更新了输出 #{0} 的提示词，其他分支保持不变。", edit.output) +
+        (edit.variation
+          ? say("保留输出 #{0}，新版本已添加到输出 #{1}。", edit.output, plan.output)
+          : say(
+              edit.also
+                ? "已将输出 #{0} 的改动保存为一个版本，其他分支保持不变。"
+                : edit.side === "sampling"
+                  ? "仅调整了输出 #{0} 的采样参数。"
+                  : "只更新了输出 #{0} 的提示词，其他分支保持不变。",
+              edit.output,
+            )) +
         " " +
-        (report.issues.length
-          ? say("运行前仍有 {0} 项问题需要检查。", report.issues.length)
+        (plan.issues.length
+          ? say("运行前仍有 {0} 项问题需要检查。", plan.issues.length)
           : say("确认运行后才会出图。")),
     }
   }
+  if (/^\/(?:compose|variation)\b/i.test(text)) throw new Problem(400, "工具参数无效，原工作流已保留。")
   const sampling = samplingRequest(text, g, selected)
   if (sampling || samplingIntent(text)) {
     if (values.mode === "inspect") return { text: say("只读诊断模式下无法修改工作流。") }
@@ -113,7 +138,7 @@ export async function local(
     const plan = planSampling(g, sampling, language)
     if (!plan.graph) return { text: say(plan.error) }
     tool("校验工作流")
-    const after = await comfy.reviewChange(g, plan.graph)
+    const after = await renderEngine.reviewChange(g, plan.graph)
     if (!after.accepted) return { text: say("改动未保存。请检查节点定义和采样参数，或先修复工作流。") }
     const field = sampling.series?.field
     const note = field
@@ -155,7 +180,7 @@ export async function local(
     const [, op, id, field, index] = /^\/(choices|pick)\s+(\S+)\s+(\S+)(?:\s+(\d+))?$/.exec(text) ?? []
     if (!id || !Object.hasOwn(g, id))
       return { text: say("请指定节点和输入名，例如 /choices 1 ckpt_name。") }
-    const choices = await comfy.choices(g[id].class_type, field)
+    const choices = await renderEngine.choices(g[id].class_type, field)
     if (op === "choices") {
       const start = Math.max(0, Number(index || 1) - 1)
       return {
@@ -171,7 +196,7 @@ export async function local(
     const value = choices[Number(index) - 1]
     if (value === undefined) return { text: say("请先用 /choices 查看可用的选项序号。") }
     const graph = command(g, "/set " + id + " " + field + " " + JSON.stringify(value))
-    const d = await comfy.diagnose(graph)
+    const d = await renderEngine.diagnose(graph)
     return { graph, text: [say("已更新节点选项。"), ...issues(d.issues)].join("\n\n") }
   }
   if (/^\/(set|connect|remove|add|disconnect|copy|batch)\b/.test(text)) {
@@ -185,12 +210,12 @@ export async function local(
         throw new Problem(400, "请使用 JSON 指令数组")
       }
       const graph = batch(g, commands)
-      if (!(await comfy.reviewChange(g, graph)).accepted)
+      if (!(await renderEngine.reviewChange(g, graph)).accepted)
         throw new Problem(422, "批量修改产生新的校验问题，本次修改未保存。")
       return { graph, text: say("已在一个版本中保存所有节点改动。") }
     }
     const graph = command(g, text)
-    const d = await comfy.diagnose(graph)
+    const d = await renderEngine.diagnose(graph)
     return {
       graph,
       repair: d.brokenLinks,
@@ -202,7 +227,7 @@ export async function local(
     const q = text.slice(6).trim().toLowerCase()
     return {
       text:
-        Object.keys(await comfy.catalog())
+        Object.keys(await renderEngine.catalog())
           .filter((t) => t.toLowerCase().includes(q))
           .slice(0, 80)
           .join(" · ") || say("没有匹配节点"),
@@ -210,12 +235,12 @@ export async function local(
   }
   if (text === "/queue") {
     tool("查询队列")
-    const q = await comfy.queue()
+    const q = await renderEngine.queue()
     return { text: say("运行中 {0} · 等待中 {1}", q.queue_running.length, q.queue_pending.length) }
   }
   if (text === "/status") {
     tool("检查内置引擎")
-    const s = await comfy.status()
+    const s = await renderEngine.status()
     return {
       text: say(engineLabels[s.phase]),
     }
@@ -235,14 +260,12 @@ export async function local(
     }
     return {
       graph,
-      text: say(
-        "已创建 256 × 256 纯色测试工作流。点击「运行工作流」可测试 ComfyUI 任务和图片回传，无需模型权重。",
-      ),
+      text: say("已创建 256 × 256 纯色工作流。点击「运行工作流」即可出图，无需下载模型。"),
     }
   }
   if (/^(?:\/models|列出模型|有哪些模型|查看模型|模型列表)/i.test(text)) {
     tool("查询模型")
-    const models = await comfy.models()
+    const models = await renderEngine.models()
     return {
       text: models.length
         ? say("可用 Checkpoint") + "\n\n" + models.map((m) => "- " + m).join("\n")
@@ -256,7 +279,7 @@ export async function local(
     )
   ) {
     tool("检查节点与连接")
-    const d = await comfy.diagnose(g)
+    const d = await renderEngine.diagnose(g)
     const nodes = Object.values(g).map((n) => n._meta?.title || n.class_type)
     return {
       repair: d.brokenLinks,
@@ -264,7 +287,7 @@ export async function local(
         exists
           ? say("当前工作流包含 {0} 个节点。", nodes.length) + "\n\n" + nodes.join(" → ")
           : say("请先导入 API 格式 JSON，或输入画面描述。"),
-        d.online ? say("已核对 ComfyUI 节点定义。") : say("引擎尚未就绪，当前只检查图结构。"),
+        d.online ? say("已按当前引擎的节点定义检查工作流。") : say("引擎尚未就绪，当前只检查图结构。"),
         d.issues.length
           ? issues(d.issues)
               .map((v) => "- " + v)
@@ -298,7 +321,7 @@ export async function local(
   const fresh = !exists || o.image || /^(新建|重建|重新创建|\/new)/.test(text)
   if (fresh) {
     tool(o.image ? "搭建图生图工作流" : "搭建文生图工作流")
-    o.checkpoint ||= await comfy.choose()
+    o.checkpoint ||= await renderEngine.choose()
     graph = build(text.replace(/^(新建|重建|重新创建|\/new)\s*/, "") || text, o, language)
   } else {
     if (samplerIds(g).length > 1)
@@ -350,7 +373,7 @@ export async function local(
     }
   }
   tool("校验工作流")
-  const check = await comfy.diagnose(graph)
+  const check = await renderEngine.diagnose(graph)
   const latent = Object.values(graph).find((n) =>
     ["EmptyLatentImage", "ImageScale"].includes(n.class_type),
   )?.inputs
