@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite"
 import { mkdirSync } from "node:fs"
 import { dirname } from "node:path"
-import type { Graph, Job, Line, Session, Summary, Version } from "../../shared/types.ts"
+import type { Graph, Job, Line, Origin, Session, Summary, Version } from "../../shared/types.ts"
 import { Problem } from "../errors.ts"
 
 export class Store {
@@ -26,6 +26,10 @@ export class Store {
     id TEXT PRIMARY KEY, session TEXT,revision INTEGER, created INTEGER NOT NULL,status TEXT NOT NULL,
     error TEXT NOT NULL DEFAULT '',assets TEXT NOT NULL DEFAULT '[]',targets TEXT,
     FOREIGN KEY(session,revision) REFERENCES versions(session,revision) ON DELETE CASCADE);
+   CREATE TABLE IF NOT EXISTS origins (
+    session TEXT PRIMARY KEY REFERENCES sessions ON DELETE CASCADE,
+    jobId TEXT NOT NULL REFERENCES jobs ON DELETE CASCADE,
+    asset INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);
    `)
     // Existing local databases predate output selection. NULL keeps full-run semantics.
@@ -49,7 +53,15 @@ export class Store {
       .prepare("SELECT role,text,tools,created FROM messages WHERE session=? ORDER BY id")
       .all(id)
       .map((m) => ({ ...m, tools: JSON.parse(String(m.tools)) }) as Line)
-    return { ...chat, graph: chat.revision ? this.graph(id, chat.revision) : {}, messages }
+    const origin = this.db
+      .prepare("SELECT jobId, asset AS 'index' FROM origins WHERE session=?")
+      .get(id) as Origin | undefined
+    return {
+      ...chat,
+      ...(origin ? { origin: { ...origin } } : {}),
+      graph: chat.revision ? this.graph(id, chat.revision) : {},
+      messages,
+    }
   }
   graph(id: string, revision: number): Graph {
     const v = this.db
@@ -75,35 +87,70 @@ export class Store {
     label: string,
     reply?: { text: string; tools: string[] },
   ) {
+    return this.transaction(() => this.write(id, revision, graph, label, reply))
+  }
+
+  // Snapshot and first edit are inseparable. Removing the original job only drops its comparison link.
+  remix(
+    origin: Origin,
+    title: string,
+    base: Graph,
+    edited: Graph,
+    label: string,
+    reply: { text: string; tools: string[] },
+  ) {
+    return this.transaction(() => {
+      this.job(origin.jobId)
+      const id = this.create().id
+      this.db
+        .prepare("INSERT INTO origins(session,jobId,asset) VALUES(?,?,?)")
+        .run(id, origin.jobId, origin.index)
+      this.write(id, 0, base, title)
+      return this.write(id, 1, edited, label, reply)
+    })
+  }
+
+  private transaction(write: () => string) {
     this.db.exec("BEGIN IMMEDIATE")
     try {
-      const current = this.check(id, revision)
-      const now = Date.now()
-      const next = graph ? revision + 1 : revision
-      if (graph)
-        this.db
-          .prepare("INSERT INTO versions VALUES(?,?,?,?,?)")
-          .run(id, next, now, label.slice(0, 80), JSON.stringify(graph))
-      if (reply) {
-        const insert = this.db.prepare(
-          "INSERT INTO messages(session,role,text,tools,created) VALUES(?,?,?,?,?)",
-        )
-        insert.run(id, "user", label, "[]", now)
-        insert.run(id, "assistant", reply.text, JSON.stringify(reply.tools), now)
-      }
-      const title =
-        current.title === "新对话"
-          ? Array.from(label.replace(/\s+/g, " ")).slice(0, 26).join("")
-          : current.title
-      this.db
-        .prepare("UPDATE sessions SET revision=?,title=?,updated=? WHERE id=?")
-        .run(next, title, now, id)
+      const id = write()
+      const result = this.get(id)
       this.db.exec("COMMIT")
+      return result
     } catch (e) {
       this.db.exec("ROLLBACK")
       throw e
     }
-    return this.get(id)
+  }
+  private write(
+    id: string,
+    revision: number,
+    graph: Graph | undefined,
+    label: string,
+    reply?: { text: string; tools: string[] },
+  ) {
+    const current = this.check(id, revision)
+    const now = Date.now()
+    const next = graph ? revision + 1 : revision
+    if (graph)
+      this.db
+        .prepare("INSERT INTO versions VALUES(?,?,?,?,?)")
+        .run(id, next, now, label.slice(0, 80), JSON.stringify(graph))
+    if (reply) {
+      const insert = this.db.prepare(
+        "INSERT INTO messages(session,role,text,tools,created) VALUES(?,?,?,?,?)",
+      )
+      insert.run(id, "user", label, "[]", now)
+      insert.run(id, "assistant", reply.text, JSON.stringify(reply.tools), now)
+    }
+    const title =
+      current.title === "新对话"
+        ? Array.from(label.replace(/\s+/g, " ")).slice(0, 26).join("")
+        : current.title
+    this.db
+      .prepare("UPDATE sessions SET revision=?,title=?,updated=? WHERE id=?")
+      .run(next, title, now, id)
+    return id
   }
   rename(id: string, title: string) {
     this.db.prepare("UPDATE sessions SET title=? WHERE id=?").run(title, id)

@@ -17,7 +17,7 @@ export function config(env: NodeJS.ProcessEnv = process.env) {
     host,
     token,
     origin,
-    checkpoint: env.COMFY_CHECKPOINT || "",
+    checkpoint: env.STUDIO_CHECKPOINT || env.COMFY_CHECKPOINT || "",
     key: env.LLM_API_KEY || "",
     model: env.LLM_MODEL || "gpt-4.1-mini",
     base: endpoint.parse(env.LLM_BASE_URL || "https://api.openai.com/v1"),
