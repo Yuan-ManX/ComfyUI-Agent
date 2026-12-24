@@ -15,7 +15,7 @@ const key = (value) =>
 
 let branchMenu = () => []
 app.registerExtension({
-  name: "ComfyUI.AgentBridge",
+  name: "ComfyUI-Agent.StudioCanvas",
   getNodeMenuItems(node) {
     return branchMenu(node)
   },
@@ -50,24 +50,40 @@ app.registerExtension({
     const reply = (type, payload = {}) => {
       if (host) window.parent.postMessage({ channel, type, ...payload }, host)
     }
+    const variation = {
+      en: "Create variation",
+      "zh-CN": "另做一版",
+      ja: "別案を作成",
+      ko: "다른 버전 만들기",
+      es: "Crear variación",
+    }
+    const effects = {
+      en: "Compare effects",
+      "zh-CN": "效果对照",
+      ja: "効果を比較",
+      ko: "효과 비교",
+      es: "Comparar efectos",
+    }
     const labels = {
-      en: "Branch prompt",
-      "zh-CN": "分支提示词",
-      ja: "分岐のプロンプト",
-      ko: "분기 프롬프트",
-      es: "Prompt de la rama",
+      en: "Edit this output",
+      "zh-CN": "单独编辑输出",
+      ja: "この出力を編集",
+      ko: "이 출력만 편집",
+      es: "Editar esta salida",
     }
     branchMenu = (node) => {
       if (!context || busy || !["PreviewImage", "SaveImage"].includes(node?.type)) return []
       const session = context
       return [
-        {
-          content: "Agent · " + labels[language],
-          callback: () => {
-            if (session === context && !busy) reply("branch", { session, node: String(node.id) })
-          },
+        ["branch", labels],
+        ["variation", variation],
+        ["variants", effects],
+      ].map(([type, names]) => ({
+        content: "Agent · " + names[language],
+        callback: () => {
+          if (session === context && !busy) reply(type, { session, node: String(node.id) })
         },
-      ]
+      }))
     }
     // Send only the selected ID. Editable values come from the saved studio graph.
     function selection(type) {
@@ -156,7 +172,7 @@ app.registerExtension({
       }
       app.canvas?.setDirty(true, true)
     }
-    // ComfyUI translates the default node titles in place when the locale changes.
+    // The canvas translates default node titles in place when the locale changes.
     // Custom titles and all executable inputs still participate in conflict detection.
     function fingerprint(graph) {
       const entries = Object.entries(graph).map(([id, item]) => {
@@ -193,6 +209,89 @@ app.registerExtension({
         }
       }, 220)
     })
+
+    // Append parallel effect/output pairs in one canvas edit, preserving existing groups and positions.
+    async function appendEffects(graph) {
+      if (!previous || !window.LiteGraph?.createNode || !app.graph?.nodes?.length) return false
+      if (Object.keys(previous).some((id) => key(previous[id]) !== key(graph[id]))) return false
+      const extra = Object.keys(graph).filter((id) => !Object.hasOwn(previous, id))
+      if (
+        !extra.length ||
+        extra.length > 8 ||
+        extra.length % 2 ||
+        extra.some((id) => !/^\d+$/.test(id) || app.graph.getNodeById(Number(id)))
+      )
+        return false
+      const outputs = extra.filter((id) => ["SaveImage", "PreviewImage"].includes(graph[id].class_type))
+      if (outputs.length * 2 !== extra.length) return false
+      const added = new Map()
+      const pairs = []
+      try {
+        for (const id of outputs) {
+          const effect = graph[id].inputs.images?.[0]
+          if (!extra.includes(effect) || outputs.includes(effect) || added.has(effect)) return false
+          const links = Object.values(graph[effect].inputs).filter(Array.isArray)
+          if (links.length !== 1 || !Object.hasOwn(previous, links[0][0])) return false
+          for (const key of [effect, id]) {
+            const item = graph[key]
+            const node = window.LiteGraph.createNode(item.class_type)
+            if (!node) return false
+            node.id = Number(key)
+            if (item._meta?.title) node.title = item._meta.title
+            for (const [field, value] of Object.entries(item.inputs)) {
+              if (Array.isArray(value)) continue
+              const widget = node.widgets?.find((w) => w.name === field)
+              if (!widget || typeof value === "object") return false
+              widget.value = value
+            }
+            added.set(key, node)
+          }
+          pairs.push([added.get(effect), added.get(id)])
+        }
+      } catch {
+        return false
+      }
+      const canvasGraph = app.graph
+      const x = Math.max(...canvasGraph.nodes.map((n) => n.pos[0] + n.size[0])) + 90
+      let y = Math.min(...canvasGraph.nodes.map((n) => n.pos[1]))
+      canvasGraph.beforeChange()
+      try {
+        for (const [effect, output] of pairs) {
+          effect.pos = [x, y]
+          output.pos = [x + effect.size[0] + 80, y]
+          canvasGraph.add(effect)
+          canvasGraph.add(output)
+          y += Math.max(effect.size[1], output.size[1], 250) + 80
+        }
+        for (const [id, node] of added) {
+          for (const [field, link] of Object.entries(graph[id].inputs)) {
+            if (!Array.isArray(link)) continue
+            const source = canvasGraph.getNodeById(Number(link[0]))
+            const slot = node.inputs.findIndex((i) => i.name === field)
+            if (!source || slot < 0 || !source.connect(link[1], node, slot)) throw Error()
+          }
+        }
+        const actual = await snapshot()
+        for (const id of extra) {
+          if (
+            actual[id]?.class_type !== graph[id].class_type ||
+            Object.entries(graph[id].inputs).some(
+              ([field, value]) => key(actual[id].inputs[field]) !== key(value),
+            )
+          )
+            throw Error()
+        }
+        refreshTitles()
+        requestAnimationFrame(() => fit())
+        return true
+      } catch {
+        for (const node of [...added.values()].reverse())
+          if (node.graph === canvasGraph) canvasGraph.remove(node)
+        return false
+      } finally {
+        canvasGraph.afterChange()
+      }
+    }
 
     // Change ordinary widgets and links in place to retain the user's viewport and groups.
     function patch(graph) {
@@ -458,7 +557,11 @@ app.registerExtension({
         if (type === "sync" && baseline !== undefined && fingerprint(await snapshot()) !== baseline)
           return reply("conflict", { id })
         clearArtwork()
-        if (type === "push" || context?.id !== session?.id || !patch(graph)) {
+        if (
+          type === "push" ||
+          context?.id !== session?.id ||
+          (!patch(graph) && !(await appendEffects(graph)))
+        ) {
           await app.loadApiJson(structuredClone(graph), "agent-workflow.json")
           refreshTitles()
           requestAnimationFrame(() => requestAnimationFrame(() => fit(true)))

@@ -1,15 +1,16 @@
+import { planOutputEdit, type OutputEdit } from "../../shared/output-edit.ts"
 import { Runtime } from "../../comfyui/runtime.ts"
 import { version } from "../../comfyui/install.ts"
 import { z } from "zod"
 import { sensitive } from "../../agent/privacy.ts"
-import { hasBrokenInput } from "../../agent/wiring.ts"
+import { hasBrokenInput, imageRoutes } from "../../agent/wiring.ts"
 import { checkpoints, inspect, type Catalog } from "../../agent/workflow.ts"
 import { engineLabels, type Graph, type Asset, type Status } from "../../shared/types.ts"
 import type { Config } from "../config.ts"
 import { Problem } from "../errors.ts"
 import { graph, jobId } from "../schema.ts"
 
-export class Comfy {
+export class RenderEngine {
   private cached?: { until: number; data: Promise<Catalog> }
   readonly runtime: Runtime
   constructor(
@@ -82,6 +83,15 @@ export class Comfy {
     this.cached = { data, until: Date.now() + 30000 }
     return data
   }
+  async imageRoutes() {
+    const catalog = await this.catalog().catch(() => undefined)
+    if (!catalog) return {}
+    const routes = imageRoutes(catalog)
+    for (const [name, route] of Object.entries(routes)) {
+      if (sensitive(name, this.cfg) || sensitive(route.input, this.cfg)) delete routes[name]
+    }
+    return routes
+  }
   async models() {
     return checkpoints(await this.json<Catalog>("/object_info/CheckpointLoaderSimple"))
   }
@@ -124,6 +134,18 @@ export class Comfy {
       issues,
       ...(catalog && issues.length && hasBrokenInput(graph, catalog) ? { brokenLinks: true } : {}),
     }
+  }
+  async reviewOutput(current: Graph, edit: OutputEdit) {
+    const plan = planOutputEdit(current, edit, await this.imageRoutes())
+    if (!plan.graph) return { error: plan.error } as const
+    const report = await this.reviewChange(current, plan.graph)
+    if (!report.accepted) return { error: "分支校验失败，原工作流已保留。" } as const
+    return {
+      output: plan.output,
+      graph: plan.graph,
+      copies: plan.copies,
+      issues: report.issues,
+    } as const
   }
   async reviewChange(current: Graph, draft: Graph) {
     const before = await this.diagnose(current)
@@ -178,12 +200,12 @@ export class Comfy {
   queue() {
     return this.json<{ queue_running: unknown[][]; queue_pending: unknown[][] }>("/queue")
   }
-  async nativeGraph(id: string) {
+  async queuedGraph(id: string) {
     const queue = await this.queue()
     const item =
       [...queue.queue_running, ...queue.queue_pending].find((row) => row[1] === id) ??
       (await this.json<Record<string, { prompt?: unknown[] }>>("/history/" + id))[id]?.prompt
-    if (item?.[1] !== id) throw new Problem(404, "未找到原生任务")
+    if (item?.[1] !== id) throw new Problem(404, "未找到画布任务")
     return graph.parse(item[2])
   }
   async history(id: string) {
