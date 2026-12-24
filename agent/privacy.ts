@@ -1,6 +1,6 @@
 import { homedir, hostname } from "node:os"
 import type { Config } from "../api/config.ts"
-import type { NodeInfo } from "./workflow.ts"
+import { type NodeInfo, declaredOutputs, portKind } from "./workflow.ts"
 import type { Graph } from "../shared/types.ts"
 import { Problem } from "../api/errors.ts"
 
@@ -44,9 +44,9 @@ const privateField = /(?:api[_-]?key|password|authorization|secret|token|cookie|
 const assetField =
   /^(?:checkpoint|image|audio|video|filename_prefix|(?:ckpt|lora|vae|unet|clip\d*|model|control_net|style_model)_name|.*(?:path|file|directory|folder|filename|file_name|uri|url))$/i
 
-// Aliases live for one turn. A checkpoint reference cannot be resolved into a text prompt.
-export class References {
-  private refs = new Map<string, { field: string; value: string }>()
+// Aliases live for one turn. Each token is bound to one resource field.
+export class AssetAliases {
+  private byToken = new Map<string, { field: string; value: string }>()
   private ids = new Map<string, string>()
   private prefix = "asset-" + crypto.randomUUID().slice(0, 8) + "-"
 
@@ -57,7 +57,7 @@ export class References {
     let id = this.ids.get(key)
     if (!id) {
       id = this.prefix + (this.ids.size + 1)
-      this.refs.set(id, { field, value })
+      this.byToken.set(id, { field, value })
       this.ids.set(key, id)
     }
     return id
@@ -82,7 +82,7 @@ export class References {
     for (const node of Object.values(graph)) {
       for (const [field, value] of Object.entries(node.inputs)) {
         if (typeof value !== "string" || !/^asset-[a-f0-9]{8}-\d+$/.test(value)) continue
-        const ref = this.refs.get(value)
+        const ref = this.byToken.get(value)
         if (!ref || ref.field !== field) throw blocked()
         node.inputs[field] = ref.value
       }
@@ -95,7 +95,9 @@ export class References {
 export function ports(info: NodeInfo) {
   const fields = (group: NodeInfo["input"]["optional"]) =>
     Object.fromEntries(
-      Object.entries(group ?? {}).map(([name, [type, rules]]) => {
+      Object.entries(group ?? {}).map(([name, spec]) => {
+        const type = portKind(spec),
+          rules = spec[1]
         const { min, max } = (rules || {}) as { min?: unknown; max?: unknown }
         return [
           name,
@@ -111,7 +113,7 @@ export function ports(info: NodeInfo) {
     )
   return {
     input: { required: fields(info.input.required), optional: fields(info.input.optional) },
-    output: info.output,
+    output: declaredOutputs(info),
     output_node: info.output_node,
   }
 }
